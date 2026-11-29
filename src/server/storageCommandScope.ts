@@ -105,7 +105,12 @@ export const storageCommandScope = (action: string, payload: unknown, session: D
       money(allStudents);
       if (action.endsWith('.remove')) field('auctionArchives');
     } else if (action === 'teacher.auction.weekly-close') {
-      [...auction, 'auctionArchives', 'studentEconomy', 'studentStockMarket', 'teacherWeeklySettlements'].forEach(name => field(name)); money(allStudents);
+      [...auction, 'auctionArchives', 'studentEconomy', 'studentStockMarket', 'teacherWeeklySettlements'].forEach(name => field(name));
+      // The cycle only appends ledger rows, and SQL checks each append against the locked wallet. Reading every
+      // student's full ledger (about 10 MB in production) exceeded the database timeout, so read only the containers.
+      money(allStudents);
+      history.clear();
+      resources.push({ path: '/currencyHistory' });
     } else if (action === 'teacher.mail.send') {
       (legacyReceipt ? allStudents : validMailStudents(input.recipients)).forEach(number => mail(number));
     } else if (action === 'teacher.mail.delete') add({ path: '/studentLife/letters' });
