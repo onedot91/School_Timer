@@ -1,0 +1,321 @@
+/* 12월 한 달 교사 화면 겨울(새벽 첫눈) 테마. 모든 규칙은 data-season="winter"일 때와 winter- 장식 요소에만 적용된다. */
+
+.teacher-app[data-season="winter"],
+.teacher-app[data-season="winter"] .timer-main-shell {
+  --teacher-canvas: #ebe9e6;
+  --teacher-surface: #faf8f5;
+  --teacher-surface-muted: #f0ede8;
+  --teacher-text: #2b2f36;
+  --teacher-text-secondary: #666a73;
+  --teacher-accent: #5e7a8c;
+  --teacher-accent-pressed: #4b6476;
+  --teacher-border: #ddd6cd;
+  --teacher-border-strong: #c6bdb1;
+  --teacher-focus: #4b6476;
+
+  --winter-ink: #2b3440;
+  --winter-ink-secondary: #66707c;
+  --winter-slate: #4f6b80;
+  --winter-ring-track: #f3efe9;
+  --winter-ring-progress: #9fb4c6;
+  --winter-paper: #fdfcfa;
+  --winter-paper-edge: #e6e0d8;
+  --winter-snow: #ffffff;
+  --winter-snow-shadow: rgba(100, 125, 155, 0.32);
+}
+
+/* 풍경이 셸 배경 바로 위, 모든 화면 요소 아래에 깔리도록 셸을 독립 쌓임 맥락으로 만든다. */
+.teacher-app[data-season="winter"] .timer-main-shell {
+  isolation: isolate;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell::before {
+  opacity: 0 !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-timer-pane {
+  background: transparent !important;
+}
+
+/* 타이머 원: 바탕은 종이빛, 수업 진행은 차분한 푸른 회색. 경고·긴급·종료 색은 기본값을 유지한다. */
+.teacher-app[data-season="winter"] .timer-main-shell .timer-ring-svg {
+  filter: drop-shadow(0 1rem 2rem rgba(90, 100, 120, 0.12));
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .timer-ring-svg circle:first-child {
+  stroke: var(--winter-ring-track) !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell:not(.app-tone-warning):not(.app-tone-urgent):not(.app-tone-finished) .timer-ring-svg circle:last-child {
+  stroke: var(--winter-ring-progress) !important;
+}
+
+/* 오른쪽 영역: 풍경이 은은히 비치는 유리 패널 */
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-control-pane {
+  border: 1px solid rgba(255, 255, 255, 0.7) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 250, 246, 0.3)) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  backdrop-filter: blur(14px) saturate(1.1);
+  box-shadow:
+    0 1.4rem 3.2rem rgba(80, 90, 115, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+}
+
+/* 시간표: 눈이 쌓인 종이 카드 */
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-schedule-board {
+  position: relative;
+  border: 1px solid var(--winter-paper-edge) !important;
+  background: linear-gradient(180deg, var(--winter-paper) 0%, #faf7f3 100%) !important;
+  box-shadow: 0 0.6rem 1.6rem rgba(90, 90, 110, 0.1) !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .schedule-panel-header {
+  border-color: #ebe5dd !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .schedule-panel-header > time {
+  color: var(--winter-ink) !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-schedule-board .schedule-row {
+  border-color: #e9e6e6 !important;
+  background: #f4f3f4 !important;
+  box-shadow: none !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-schedule-board .schedule-row:not(.schedule-row-compact) {
+  border-color: #e2e7ee !important;
+  background: linear-gradient(180deg, #f3f5f8, #eef1f5) !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-schedule-board :is(.schedule-row-title, .schedule-row-subject) {
+  color: var(--winter-ink) !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-schedule-board .schedule-row-compact :is(.schedule-row-title, .schedule-row-subject),
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-schedule-board .schedule-row-time {
+  color: var(--winter-ink-secondary) !important;
+}
+
+/* 지금 수업: 새벽빛 강조. 색만으로 구분하지 않도록 기존 테두리·바깥 링을 함께 유지한다. */
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-schedule-board .schedule-row.schedule-row-active {
+  border-color: #56718a !important;
+  background: linear-gradient(135deg, #5d7a91 0%, #7d93ad 60%, #b59fae 100%) !important;
+  box-shadow:
+    0 0 0 2px #ffffff,
+    0 0 0 5px rgba(93, 122, 145, 0.25),
+    0 12px 22px rgba(70, 90, 120, 0.22) !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-schedule-board .schedule-row.schedule-row-active * {
+  color: #ffffff !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .schedule-settings-button {
+  border-color: #e2e7ee !important;
+  background: #f1f3f6 !important;
+  color: var(--winter-slate) !important;
+}
+
+/* 아래 버튼: 눈이 얹힌 종이 타일, 아이콘 바탕은 새벽 하늘색 계열로 구분 */
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-utility-button {
+  position: relative;
+  overflow: visible !important;
+  border: 1px solid #e7e0d6 !important;
+  background: linear-gradient(180deg, #fefdfb 0%, #f6f2ec 100%) !important;
+  box-shadow:
+    0 0.5rem 1.2rem rgba(90, 90, 110, 0.1),
+    inset 0 1px 0 #ffffff !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-utility-button .announcement-launch-icon {
+  color: var(--winter-slate) !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-utility-button:nth-of-type(5n + 1) .announcement-launch-icon {
+  background: #e6edf5 !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-utility-button:nth-of-type(5n + 2) .announcement-launch-icon {
+  background: #f6e8df !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-utility-button:nth-of-type(5n + 3) .announcement-launch-icon {
+  background: #ebe7f3 !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-utility-button:nth-of-type(5n + 4) .announcement-launch-icon {
+  background: #e5efe9 !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-utility-button:nth-of-type(5n) .announcement-launch-icon {
+  background: #f3ede1 !important;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .inline-manual-timer-button {
+  border: 1px solid var(--winter-paper-edge) !important;
+  background: rgba(253, 252, 250, 0.86) !important;
+  box-shadow: 0 0.5rem 1.2rem rgba(90, 90, 110, 0.1) !important;
+}
+
+/* 소복이 쌓인 눈: 시간표 카드와 아래 버튼 윗면 */
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-schedule-board::after,
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-utility-button::before {
+  content: "";
+  position: absolute;
+  z-index: 31;
+  top: -0.4rem;
+  left: 0.7rem;
+  right: 0.7rem;
+  height: 0.8rem;
+  border-radius: 0.55rem 0.55rem 0.3rem 0.3rem;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 14' preserveAspectRatio='none'%3E%3Cpath fill='%23fff' d='M0 14V8.5C6 5.4 10 3 17 4.4c6 1.3 9-1.9 16-1 7 .8 11 3.2 15 5.1V14Z'/%3E%3C/svg%3E") 0 0 / 3rem 100% repeat-x;
+  background-repeat: round no-repeat;
+  filter: drop-shadow(0 1.5px 1px var(--winter-snow-shadow));
+  pointer-events: none;
+}
+
+.teacher-app[data-season="winter"] .timer-main-shell .editorial-schedule-board::after {
+  top: -0.5rem;
+  left: 1.4rem;
+  right: 1.4rem;
+  height: 1rem;
+  background-size: 4.5rem 100%;
+}
+
+/* 장식 요소 */
+.winter-scenery {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(180deg, #dde4ee 0%, #e8e7ee 40%, #f5ebe3 74%, #f3eee9 100%);
+}
+
+.winter-sun-haze {
+  position: absolute;
+  left: 46%;
+  top: 2%;
+  width: 16rem;
+  height: 12.5rem;
+  border-radius: 50%;
+  background: rgba(255, 238, 222, 0.35);
+  filter: blur(2.5rem);
+}
+
+.winter-sun {
+  position: absolute;
+  left: 52%;
+  top: 9%;
+  width: 4.4rem;
+  height: 4.4rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffaf1 0 40%, rgba(255, 236, 214, 0.55) 55%, rgba(255, 236, 214, 0) 72%);
+}
+
+.winter-landscape {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 46%;
+}
+
+.winter-mountain-far {
+  fill: #d4dce7;
+}
+
+.winter-mountain-snow,
+.winter-cottage-roof {
+  fill: #f8f9fb;
+}
+
+.winter-hill {
+  fill: #bfcbdc;
+}
+
+.winter-tree {
+  fill: #a2b3c8;
+}
+
+.winter-cottage-wall {
+  fill: #eaeef3;
+}
+
+.winter-cottage-window {
+  fill: #f2c98a;
+}
+
+.winter-snowfield {
+  fill: #f8f9fb;
+}
+
+.winter-snowfield-line {
+  fill: none;
+  stroke: #e3e8ef;
+  stroke-width: 2;
+}
+
+.winter-snowfall {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 귀마개: 링 SVG와 같은 크기로 겹친다(할로윈 호박과 같은 배치 규칙). */
+.winter-earmuffs-overlay {
+  --winter-ring-max: 45rem;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 1;
+  width: min(100cqw, 100cqh, var(--winter-ring-max));
+  aspect-ratio: 1;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+@media (min-width: 1280px) {
+  .winter-earmuffs-overlay {
+    --winter-ring-max: 54rem;
+  }
+}
+
+@media (min-width: 1536px) {
+  .winter-earmuffs-overlay {
+    --winter-ring-max: 58rem;
+  }
+}
+
+.winter-earmuffs-band {
+  fill: none;
+  stroke: #6f8796;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.winter-earmuffs-band-shine {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.35);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.winter-earmuffs-pads {
+  filter: drop-shadow(0 3px 4px rgba(80, 70, 60, 0.22));
+}
+
+.winter-date-flake {
+  flex: none;
+  align-self: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+  stroke: #8da3b8;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}

@@ -21,6 +21,7 @@ import { isReadOnlyDataMode } from '../lib/dataMode';
 import StudentCharacterStage from '../components/teacher/StudentCharacterStage';
 import { SpecialMotionSchedule } from '../components/teacher/studentCharacterSpecialMotion';
 import { TeacherHalloweenPumpkin, TeacherHalloweenScenery } from '../components/teacher/TeacherHalloweenDecor';
+import { TeacherWinterDateFlake, TeacherWinterEarmuffs, TeacherWinterScenery } from '../components/teacher/TeacherWinterDecor';
 import { getTeacherSeasonalTheme } from '../lib/seasonalTheme';
 import StudentCharacterPeek from '../components/teacher/StudentCharacterPeek';
 import TeacherSaveFailureWarning from '../components/teacher/TeacherSaveFailureWarning';
@@ -8205,6 +8206,7 @@ export default function TimerPage() {
   const today = adjustedScheduleNow.getDay();
   const seasonalTheme = getTeacherSeasonalTheme(adjustedScheduleNow);
   const isHalloweenTheme = seasonalTheme === 'halloween';
+  const isWinterTheme = seasonalTheme === 'winter';
   const scheduleMonthDayLabel = adjustedScheduleNow.toLocaleDateString('ko-KR', {
     month: 'long',
     day: 'numeric',
@@ -11803,6 +11805,7 @@ export default function TimerPage() {
         <button type="button" className="min-h-11 rounded-full border px-4 font-bold" onClick={() => void refreshTeacherSavedState()}>다시 불러오기</button>
       </div>}
       <div className={`mascot-shell editorial-main-shell timer-main-shell relative flex h-full w-full max-w-none flex-col overflow-hidden rounded-none shadow-none transition-colors duration-1000 ${bgClass} ${isScheduleIdle ? 'timer-idle-state' : ''} ${isQuestionSubmissionPanelOpen ? 'question-submission-panel-open' : ''}`}>
+        {isWinterTheme ? <TeacherWinterScenery /> : null}
         <style>{`
           @keyframes noticeFadeIn {
             0% {
@@ -12057,6 +12060,7 @@ export default function TimerPage() {
                 />
               </svg>
               {isHalloweenTheme ? <TeacherHalloweenPumpkin /> : null}
+              {isWinterTheme ? <TeacherWinterEarmuffs /> : null}
               {shouldShowMorningReading ? (
                 <button
                   type="button"
@@ -12483,6 +12487,7 @@ export default function TimerPage() {
                     <span className="shrink-0 text-[clamp(1.1rem,4.5cqw,1.35rem)] font-semibold leading-none tracking-[-0.02em] text-[#77777D]">
                       {scheduleWeekdayLabel}
                     </span>
+                    {isWinterTheme ? <TeacherWinterDateFlake /> : null}
                   </time>
                   <div className="schedule-panel-actions flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2">
                     {scheduleYoutubeCount > 0 ? (
