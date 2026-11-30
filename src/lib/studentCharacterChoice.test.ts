@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyStudentEconomyAction, createStudentEconomyState, getClaimableStudentHalloweenCharacterIds, getStudentCharacterPrizes, STUDENT_HALLOWEEN_CHARACTER_IDS, getStudentCharacterInitials, hasStudentCharacterInitials, normalizeStudentEconomyState, STUDENT_CHARACTER_PRIZES, type StudentCharacterPrizeId } from './studentEconomy.js';
+import { applyStudentEconomyAction, createStudentEconomyState, getStudentCharacterPrizes, STUDENT_HALLOWEEN_CHARACTER_IDS, getStudentCharacterInitials, hasStudentCharacterInitials, normalizeStudentEconomyState, STUDENT_CHARACTER_PRIZES, type StudentCharacterPrizeId } from './studentEconomy.js';
 
 const draw = (state: unknown = { characterFreeDrawAvailable: false }, roll = 1) => applyStudentEconomyAction({
   state, action: { type: 'draw_character' }, wallet: 50, availableWallet: 50, requestId: 'initial-choice-draw', characterDrawRoll: roll, todayDateKey: '2026-10-30',
@@ -156,25 +156,27 @@ test('할로윈 스킨은 10월 30일 전에는 뽑기 후보에서 빠지고 �
   assert.ok(STUDENT_HALLOWEEN_CHARACTER_IDS.includes(drawn.state.activeCharacterId ?? ''));
 });
 
-test('할로윈 스킨은 공개일부터 한 번만 무료로 고르고 보유·초성 후보 스킨은 고를 수 없다', () => {
+test('할로윈 이벤트는 끝나서 무료 받기를 거절하고 이미 받은 스킨과 기록은 그대로 둔다', () => {
   const state = normalizeStudentEconomyState({
     ownedCharacterIds: ['character-128'],
-    pendingCharacterChoice: { drawRequestId: 'pending-halloween', characterIds: ['character-130', 'character-1'] },
+    activeCharacterId: 'character-128',
+    halloweenCharacterClaimed: true,
   });
-  assert.deepEqual(getClaimableStudentHalloweenCharacterIds(state, '2026-10-29'), []);
-  assert.deepEqual(getClaimableStudentHalloweenCharacterIds(state, '2026-11-02'), ['character-129', 'character-131', 'character-132', 'character-133']);
-  const claim = (characterId: StudentCharacterPrizeId, todayDateKey = '2026-10-30', current: unknown = state) => applyStudentEconomyAction({
-    state: current, action: { type: 'claim_halloween_character', characterId }, wallet: 30, availableWallet: 0, requestId: `claim-${characterId}`, todayDateKey,
+  const unclaimed = normalizeStudentEconomyState({ ownedCharacterIds: [] });
+  for (const current of [state, unclaimed]) {
+    assert.throws(() => applyStudentEconomyAction({
+      state: current, action: { type: 'claim_halloween_character', characterId: 'character-132' }, wallet: 30, availableWallet: 30, requestId: 'claim-ended', todayDateKey: '2026-12-01',
+    }), /HALLOWEEN_EVENT_ENDED/);
+  }
+  const roundTrip = normalizeStudentEconomyState(JSON.parse(JSON.stringify(state)));
+  assert.deepEqual(roundTrip.ownedCharacterIds, ['character-128']);
+  assert.equal(roundTrip.activeCharacterId, 'character-128');
+  assert.equal(roundTrip.halloweenCharacterClaimed, true);
+  const selected = applyStudentEconomyAction({
+    state, action: { type: 'select_character', characterId: null }, wallet: 30, availableWallet: 30, requestId: 'select-default', todayDateKey: '2026-12-01',
   });
-  assert.throws(() => claim('character-129', '2026-10-29'), /HALLOWEEN_EVENT_NOT_OPEN/);
-  for (const characterId of ['character-128', 'character-130', 'character-1'] as const) assert.throws(() => claim(characterId), /INVALID_CHARACTER_CHOICE/);
-  const claimed = claim('character-132');
-  assert.equal(claimed.wallet, 30);
-  assert.equal(claimed.ownAccountAmount, 0);
-  assert.equal(claimed.state.activeCharacterId, 'character-132');
-  assert.deepEqual(claimed.state.ownedCharacterIds, ['character-128', 'character-132']);
-  assert.deepEqual(claimed.state.pendingCharacterChoice?.characterIds, ['character-130', 'character-1']);
-  assert.equal(normalizeStudentEconomyState(JSON.parse(JSON.stringify(claimed.state))).halloweenCharacterClaimed, true);
-  assert.deepEqual(getClaimableStudentHalloweenCharacterIds(claimed.state, '2026-11-02'), []);
-  assert.throws(() => claim('character-133', '2026-11-02', claimed.state), /HALLOWEEN_EVENT_CLAIMED/);
+  const reselected = applyStudentEconomyAction({
+    state: selected.state, action: { type: 'select_character', characterId: 'character-128' }, wallet: 30, availableWallet: 30, requestId: 'select-halloween', todayDateKey: '2026-12-01',
+  });
+  assert.equal(reselected.state.activeCharacterId, 'character-128');
 });

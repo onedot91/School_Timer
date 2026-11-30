@@ -603,34 +603,25 @@ test('새 거래는 사전 GET 없이 저장하고 확인 GET 장애 중 수동 
   assert.deepEqual(db.value().currencyBalances, { 1: 115, 2: 222 });
 }));
 
-test('할로윈 스킨은 서버 기준 공개일부터 한 번만 무료로 받고 타인 데이터·지갑·이력을 보존한다', async () => {
-  const initial = { ...previousValue, studentEconomy: { ...previousValue.studentEconomy, 1: { ownedCharacterIds: ['character-129'] } } };
+test('끝난 할로윈 이벤트 요청은 저장 없이 거절하고 이미 받은 할로윈 스킨과 기록을 보존한다', async () => {
+  const claimedEconomy = { ownedCharacterIds: ['character-129'], activeCharacterId: 'character-129', halloweenCharacterClaimed: true };
+  const initial = { ...previousValue, studentEconomy: { ...previousValue.studentEconomy, 1: claimedEconomy, 2: { ownedCharacterIds: [] } } };
   await withFixture(async db => {
     const before = db.value();
-    mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-10-29T14:59:00Z') });
+    mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-01T00:00:00Z') });
     try {
-      const early = await act(1, { type: 'claim_halloween_character', characterId: 'character-128' }, 'halloween-early');
-      assert.deepEqual(early.body, { error: 'HALLOWEEN_EVENT_NOT_OPEN', businessRejected: true });
-      assert.equal(db.writes.length, 0);
-      mock.timers.setTime(Date.parse('2026-10-29T15:00:00Z'));
-      const owned = await act(1, { type: 'claim_halloween_character', characterId: 'character-129' }, 'halloween-owned');
-      assert.deepEqual(owned.body, { error: 'INVALID_CHARACTER_CHOICE', businessRejected: true });
-      const outside = await act(1, { type: 'claim_halloween_character', characterId: 'character-1' }, 'halloween-outside');
-      assert.deepEqual(outside.body, { error: 'INVALID_CHARACTER_CHOICE', businessRejected: true });
+      for (const [studentNumber, characterId] of [[1, 'character-133'], [2, 'character-128']] as const) {
+        const response = await act(studentNumber, { type: 'claim_halloween_character', characterId }, `halloween-ended-${studentNumber}`);
+        assert.deepEqual(response.body, { error: 'HALLOWEEN_EVENT_ENDED', businessRejected: true });
+      }
       const malformed = await act(1, { type: 'claim_halloween_character', characterId: null }, 'halloween-malformed');
       assert.equal(malformed.statusCode, 400);
       assert.equal(db.writes.length, 0);
-      const claimed = await act(1, { type: 'claim_halloween_character', characterId: 'character-133' }, 'halloween-claim');
-      assert.equal(claimed.statusCode, 200);
+      assert.deepEqual(db.value(), before);
       const economy = normalizeStudentEconomyState(Reflect.get(db.value().studentEconomy as object, '1'));
-      assert.deepEqual(economy.ownedCharacterIds, ['character-129', 'character-133']);
-      assert.equal(economy.activeCharacterId, 'character-133');
+      assert.deepEqual(economy.ownedCharacterIds, ['character-129']);
+      assert.equal(economy.activeCharacterId, 'character-129');
       assert.equal(economy.halloweenCharacterClaimed, true);
-      const again = await act(1, { type: 'claim_halloween_character', characterId: 'character-128' }, 'halloween-again');
-      assert.deepEqual(again.body, { error: 'HALLOWEEN_EVENT_CLAIMED', businessRejected: true });
-      assert.deepEqual(db.value().currencyBalances, before.currencyBalances);
-      assert.deepEqual(db.value().currencyHistory, before.currencyHistory);
-      assert.deepEqual(Reflect.get(db.value().studentEconomy as object, '2'), previousValue.studentEconomy[2]);
     } finally {
       mock.timers.reset();
     }
