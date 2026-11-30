@@ -5,7 +5,6 @@ import type { StudentProfilePurchaseReason } from './studentProfilePurchase';
 const DIALOG_OWNED_ACTION_TYPES: ReadonlySet<StudentEconomyAction['type']> = new Set([
   'draw_character',
   'choose_draw_character',
-  'claim_halloween_character',
   'buy_house',
 ]);
 
@@ -17,8 +16,7 @@ const STUDENT_ECONOMY_REJECTION_MESSAGES: Readonly<Record<string, string>> = {
   HOUSE_CREATOR_BALANCE_LIMIT: '제작자의 고마 보유 한도로 구매할 수 없습니다. 선생님께 알려 주세요.',
   INSUFFICIENT_AVAILABLE_CURRENCY: '사용 가능한 고마가 부족합니다.',
   CHARACTER_CHOICE_PENDING: '진행 중인 초성 선택을 먼저 완료해 주세요.',
-  HALLOWEEN_EVENT_CLAIMED: '할로윈 스킨은 이미 받았습니다.',
-  HALLOWEEN_EVENT_NOT_OPEN: '아직 받을 수 없습니다.',
+  HALLOWEEN_EVENT_ENDED: '할로윈 이벤트가 끝났어요.',
   INVALID_BANK_AMOUNT: '예금은 10고마부터 맡길 수 있습니다.',
   INSUFFICIENT_BANK_BALANCE: '예금 잔액이 부족합니다.',
   EXCESSIVE_LOAN_REPAYMENT: '대출 잔액보다 많이 갚을 수 없습니다.',
@@ -39,7 +37,7 @@ const STUDENT_ECONOMY_REJECTION_MESSAGES: Readonly<Record<string, string>> = {
 
 export const getStudentEconomyRejectionMessage = (code: string, actionType: StudentEconomyAction['type']): string | null => {
   if (code === 'INVALID_CHARACTER_CHOICE') {
-    return actionType === 'claim_halloween_character' ? '다른 스킨을 골라 주세요.' : '초성 선택지를 새로 확인한 뒤 선택해 주세요.';
+    return '초성 선택지를 새로 확인한 뒤 선택해 주세요.';
   }
   return Object.hasOwn(STUDENT_ECONOMY_REJECTION_MESSAGES, code) ? STUDENT_ECONOMY_REJECTION_MESSAGES[code] : null;
 };

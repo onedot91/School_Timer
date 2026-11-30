@@ -191,28 +191,19 @@ export const STUDENT_CHARACTER_PRIZES = [
   { id: 'character-133', name: '늑대인간 고마', imageSrc: '/goma-skins/halloween-werewolf-goma.png' },
 ] as const;
 
-// 할로윈 스킨은 공개일(한국 날짜) 전에는 뽑기·도감에 나오지 않는다. 공개일부터 학생마다 한 번 무료로 고를 수 있다.
-export const STUDENT_HALLOWEEN_EVENT_START_DATE_KEY = '2026-10-30';
+// 할로윈 스킨은 공개일(한국 날짜) 전에는 뽑기·도감에 나오지 않고, 공개일부터 일반 스킨처럼 뽑을 수 있다.
+// 무료로 하나 고르는 할로윈 이벤트는 끝났다. 이미 받은 스킨과 halloweenCharacterClaimed 기록은 그대로 보존한다.
+export const STUDENT_HALLOWEEN_SKIN_RELEASE_DATE_KEY = '2026-10-30';
 export const STUDENT_HALLOWEEN_CHARACTER_IDS: readonly string[] = [
   'character-128', 'character-129', 'character-130', 'character-131', 'character-132', 'character-133',
 ];
 
-export const isStudentHalloweenEventOpen = (dateKey: string) => dateKey >= STUDENT_HALLOWEEN_EVENT_START_DATE_KEY;
+export const isStudentHalloweenSkinReleased = (dateKey: string) => dateKey >= STUDENT_HALLOWEEN_SKIN_RELEASE_DATE_KEY;
 
 export const getStudentCharacterPrizes = (dateKey: string) => (
-  isStudentHalloweenEventOpen(dateKey)
+  isStudentHalloweenSkinReleased(dateKey)
     ? STUDENT_CHARACTER_PRIZES
     : STUDENT_CHARACTER_PRIZES.filter((character) => !STUDENT_HALLOWEEN_CHARACTER_IDS.includes(character.id))
-);
-
-export const getClaimableStudentHalloweenCharacterIds = (
-  state: Pick<StudentEconomyState, 'ownedCharacterIds' | 'pendingCharacterChoice' | 'halloweenCharacterClaimed'>,
-  dateKey: string,
-): string[] => (
-  !isStudentHalloweenEventOpen(dateKey) || state.halloweenCharacterClaimed ? [] : STUDENT_HALLOWEEN_CHARACTER_IDS.filter((id) => (
-    !state.ownedCharacterIds.some((ownedId) => ownedId === id)
-    && !state.pendingCharacterChoice?.characterIds.some((choiceId) => choiceId === id)
-  ))
 );
 
 export const DEFAULT_STUDENT_CHARACTER = {
@@ -1293,19 +1284,8 @@ export const applyStudentEconomyAction = ({
     };
     message = `${character.name} 스킨을 뽑았습니다.`;
   } else if (action.type === 'claim_halloween_character') {
-    if (!isStudentHalloweenEventOpen(todayDateKey)) throw new Error('HALLOWEEN_EVENT_NOT_OPEN');
-    if (state.halloweenCharacterClaimed) throw new Error('HALLOWEEN_EVENT_CLAIMED');
-    const character = STUDENT_CHARACTER_PRIZES.find((prize) => prize.id === action.characterId);
-    if (!character || !STUDENT_HALLOWEEN_CHARACTER_IDS.includes(character.id)
-      || state.ownedCharacterIds.includes(character.id)
-      || state.pendingCharacterChoice?.characterIds.includes(character.id)) throw new Error('INVALID_CHARACTER_CHOICE');
-    nextState = {
-      ...state,
-      halloweenCharacterClaimed: true,
-      ownedCharacterIds: [...state.ownedCharacterIds, character.id],
-      activeCharacterId: character.id,
-    };
-    message = `${character.name} 스킨을 받았습니다.`;
+    // 이벤트가 끝난 뒤 예전 화면에서 들어온 요청은 아무것도 바꾸지 않고 거절한다.
+    throw new Error('HALLOWEEN_EVENT_ENDED');
   } else if (action.type === 'select_character') {
     if (action.characterId !== null && !state.ownedCharacterIds.includes(action.characterId)) throw new Error('CHARACTER_NOT_OWNED');
     nextState = { ...state, activeCharacterId: action.characterId };

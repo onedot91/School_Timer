@@ -133,7 +133,6 @@ import {
 } from '../lib/studentPet';
 import {
   applyStudentEconomyAction,
-  getClaimableStudentHalloweenCharacterIds,
   getStudentEconomyState,
   loadStoredStudentStockMarket,
   loadStoredStudentShopCatalog,
@@ -2417,7 +2416,6 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
             ownedCharacterIds={studentEconomy.ownedCharacterIds}
             activeCharacterId={studentEconomy.activeCharacterId}
             isCharacterSaving={isEconomySaving}
-            halloweenClaimableIds={isLoading ? [] : getClaimableStudentHalloweenCharacterIds(studentEconomy, getKoreanDateKey())}
             ownedHouseIds={studentEconomy.ownedHouseIds}
             activeHouseId={studentEconomy.activeHouseId}
             customHouseDesign={studentEconomy.customHouseDesign}
@@ -2428,7 +2426,6 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
             onMovePet={moveCurrentStudentPet}
             onMoveGoma={moveCurrentGomaCharacter}
             onSelectCharacter={(characterId) => runStudentEconomyAction({ type: 'select_character', characterId })}
-            onClaimHalloweenCharacter={(characterId) => runStudentEconomyAction({ type: 'claim_halloween_character', characterId })}
             onSelectHouse={(houseId) => runStudentEconomyAction({ type: 'select_house', houseId })}
             onOpenEmotions={() => navigateStudentView('emotions')}
             onOpenMissions={() => navigateStudentView('missions')}
