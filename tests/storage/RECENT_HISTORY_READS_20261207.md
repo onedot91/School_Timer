@@ -23,7 +23,8 @@ swap growing and IOwait near 100% while CPU stayed low. In production (12-07):
 - Adds the index `wallet_ledger_student_created (student_number, created_at)`.
 - Checks the production bodies by md5 first and stops on any other version. Applying it again changes nothing.
 - `storage_load_scope` is unchanged, so commands still read their student's full ledger.
-- No server or browser code changes. The responses are the same; the browser orders history by `sort_order`.
+- No server or browser code changes. The responses carry the same rows. History rows may come in another order;
+  the browser orders history by `sort_order` (`src/lib/storageV2Codec.ts`).
 
 ## Local measurement
 
@@ -47,5 +48,15 @@ next class's graphs.
 2. Roll back with `supabase/storage_recent_history_reads_rollback.sql`. It restores both read bodies to the md5s above
    and drops the function and the index.
 
-`tests/storage/recentHistoryReads.integration.test.ts` checks the same responses before and after, re-applying,
-permissions and the rollback.
+`tests/storage/recentHistoryReads.integration.test.ts` checks the same responses (history compared as sets) before
+and after, re-applying, permissions and the rollback.
+
+## Production (applied 2026-12-07 10:11 KST)
+
+- Before: function bodies matched the md5s above. After: `storage_load_scope` unchanged, index created, the new
+  function not executable by anon, authenticated or service_role.
+- Old and new reads compared in production for student 5 (118 recent rows) and all 23 students (2,212 rows): same
+  rows and same other fields; the history order differed.
+- `EXPLAIN ANALYZE` of the teacher read after 23 balance changes (including the first read that builds its manifest):
+  1,432.7 ms with 1,535 temporary blocks (12 MB) written, then 357.6 ms with none.
+- The live teacher reads in the next minute all answered 200; no application errors.

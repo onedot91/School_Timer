@@ -6,7 +6,8 @@ set local statement_timeout='8s';
 -- storage_load_scope turns every ledger row of each history student into JSON (about 450 KB a student in
 -- production), and the student/teacher change reads then kept only the last 14 days (about 17% of rows) by
 -- unpacking that JSON again, which also spilled to temporary files. Those reads now ask SQL for the window
--- and the five fields they send. The responses are unchanged.
+-- and the five fields they send. The responses carry the same rows; history rows may come in another order,
+-- which the browser already sorts by sort_order.
 -- storage_load_scope itself stays as it is: commands still read their student's full ledger.
 -- When storage_load_scope changes, apply the same change to storage_load_scope_recent_history.
 

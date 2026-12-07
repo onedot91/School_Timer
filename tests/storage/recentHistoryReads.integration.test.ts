@@ -8,7 +8,8 @@ import { splitStorageState } from '../../src/lib/storageV2Codec.js';
 
 // storage_recent_history_reads.sql: change reads build only the recent coin history in SQL instead of
 // turning every ledger row into JSON and dropping most of it afterwards (2026-12-07 memory stalls).
-// The responses must stay byte-for-byte the same.
+// The responses must carry the same rows. History rows may come in another order (the browser sorts them by
+// sort_order), so history arrays are compared after sorting by resource_key.
 const literal = (value: string) => `'${value.replaceAll("'", "''")}'`;
 const json = (value: unknown) => `${literal(JSON.stringify(value))}::jsonb`;
 const students = Array.from({ length: 23 }, (_, index) => index + 1);
@@ -75,8 +76,13 @@ test('real PostgreSQL: recent-history change reads match the previous responses 
         commandSnapshot: JSON.parse(query(`select storage_load_scope(${json(scope)})`)) as unknown,
       };
     };
+    // Sort every history array by resource_key so the comparison ignores row order only.
+    const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sorted)
+      : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key,
+        key === 'history' && Array.isArray(item) ? [...item].map(sorted).sort((a, b) => String(Reflect.get(Object(a), 'resource_key')).localeCompare(String(Reflect.get(Object(b), 'resource_key')))) : sorted(item)]))
+      : value;
     const historyIds = (value: unknown) => [...JSON.stringify(value).matchAll(/"entry_id":\s*"([^"]+)"/g)].map(match => match[1]).sort();
-    const before = responses();
+    const before = sorted(responses()) as ReturnType<typeof responses>;
     assert.deepEqual(historyIds(before.changed), ['recent-5']);
     assert.deepEqual(historyIds(before.teacherChanged), ['recent-3', 'recent-5']);
     assert.equal(historyIds(before.commandSnapshot).length, 7, 'Commands keep the full ledger of their student');
@@ -90,7 +96,7 @@ test('real PostgreSQL: recent-history change reads match the previous responses 
     assert.equal(query("select count(*) from pg_proc where proname in ('storage_load_scope_changes','storage_load_teacher_changes_v2') and prosrc like '%storage_load_scope_recent_history(%' and prosrc not like '%storage_load_scope(%' and prosrc not like '%storage_recent_history_rows%'"), '2');
     assert.equal(query("select count(*) from pg_indexes where indexname='wallet_ledger_student_created'"), '1');
 
-    assert.deepEqual(responses(), before, 'Responses are identical after the patch');
+    assert.deepEqual(sorted(responses()), before, 'Responses carry the same rows after the patch');
 
     // The window function skips old rows without turning them into JSON.
     const window = JSON.parse(query(`select storage_load_scope_recent_history(${json(scope)},storage_teacher_history_since())`)) as unknown;
@@ -110,7 +116,7 @@ test('real PostgreSQL: recent-history change reads match the previous responses 
     assert.deepEqual(bodies(), production);
     assert.equal(query("select count(*) from pg_proc where proname='storage_load_scope_recent_history'"), '0');
     assert.equal(query("select count(*) from pg_indexes where indexname='wallet_ledger_student_created'"), '0');
-    assert.deepEqual(responses(), before, 'Rollback restores the same responses');
+    assert.deepEqual(sorted(responses()), before, 'Rollback restores the same responses');
     assert.equal(query('select count(*) from wallet_ledger'), String(students.length * 7));
   } finally {
     invoke('pg_ctl', ['-D', `${directory}/data`, '-m', 'fast', '-w', 'stop']);
