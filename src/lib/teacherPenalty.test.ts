@@ -126,3 +126,28 @@ test('학생 앱 저장만으로는 대기 벌금이 정산되지 않는다', ()
   assert.equal(normalizeCurrencyBalances(Reflect.get(persisted, 'currencyBalances'))['3'], 100);
   assert.equal(getStudentEconomyState(normalizeStudentEconomyStates(Reflect.get(persisted, 'studentEconomy')), 3).pendingDeductions.length, 1);
 });
+
+// --- 대기 중 지출 제한 ---
+import { applyStudentEconomyAction, STUDENT_DEPOSIT_MINIMUM } from './studentEconomy.js';
+import { finalizeAuctionAwardInSettings } from './currency.js';
+
+test('낙찰 금액은 지갑에서 대기 벌금을 뺀 잔액 안에서만 가능하다', () => {
+  const [itemA] = AUCTION_ITEM_IDS;
+  const value = world({ 3: { wallet: 100 } }, {
+    auctionBids: { [itemA]: { amount: 50, bidder: 3 } }, auctionBidHistory: {}, auctionAwards: {},
+  });
+  const withPending = { ...value, studentEconomy: { '3': { pendingDeductions: [pendingItem(60, { settleAt: 'weekly' })] } } };
+  assert.throws(() => finalizeAuctionAwardInSettings(withPending, { itemId: itemA, winner: 3, amount: 50, awardedAt: createdAt }), /INSUFFICIENT_CURRENCY_FOR_AUCTION_AWARD/);
+  const ok = { ...value, studentEconomy: { '3': { pendingDeductions: [pendingItem(50, { settleAt: 'weekly' })] } } };
+  assert.equal(finalizeAuctionAwardInSettings(ok, { itemId: itemA, winner: 3, amount: 50, awardedAt: createdAt }).awarded, true);
+});
+
+test('예금 가입은 대기 벌금을 뺀 잔액까지만 가능하다', () => {
+  const wallet = STUDENT_DEPOSIT_MINIMUM + 40;
+  const run = (amount: number) => applyStudentEconomyAction({
+    state: { pendingDeductions: [pendingItem(40, { settleAt: 'weekly' })] }, studentNumber: 3,
+    action: { type: 'open_deposit', amount, dateKey: '2026-12-09' }, wallet, availableWallet: wallet, requestId: `dep-${amount}`,
+  });
+  assert.throws(() => run(STUDENT_DEPOSIT_MINIMUM + 1), /INSUFFICIENT_AVAILABLE_CURRENCY/);
+  assert.equal(run(STUDENT_DEPOSIT_MINIMUM).applied, true);
+});

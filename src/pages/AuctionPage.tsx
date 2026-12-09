@@ -1,6 +1,7 @@
 import { appDataMode } from '../lib/dataMode';
 import { getAuctionBidErrorMessage } from '../lib/auctionBidError';
 import { mergeStudentEconomyLife } from '../lib/studentEconomyClient';
+import { getPendingTeacherDeductionAmount } from '../lib/studentEconomy';
 import { confirmStudentAuctionBidDraft, confirmStudentStorageDraft, loadStudentStorageDraft, isRejectedStudentStorageDraft, executeStudentEconomyWithDraft, confirmStudentEconomyDraft, hasUnconfirmedStudentEconomyDraft, executeStudentStorageCommand, loadStudentStorageFormDraft, clearStudentStorageFormDraft, saveStudentStorageFormDraft, rebaseStudentStorageFormDraft, hasUnconfirmedStudentStorageDraft, subscribeStudentStorageDrafts, readyStudentStorageDrafts } from '../lib/studentStorageCommand';
 import { StorageCommandError } from '../lib/storageCommandClient';
 import { captureStorageResponseContext, isStorageResponseContextCurrent, readLatestStorageProjection, readStorageRevisions } from '../lib/storageResponseOrder';
@@ -919,7 +920,8 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
     item: AuctionItem,
     amount: number,
     state: { bids: AuctionBids; history: AuctionBidHistory; awards: AuctionAwards; balance: number } = {
-      bids: auctionBids, history: auctionBidHistory, awards: auctionAwards, balance,
+      bids: auctionBids, history: auctionBidHistory, awards: auctionAwards,
+      balance: balance - getPendingTeacherDeductionAmount(studentEconomy.pendingDeductions),
     },
   ) => checkAuctionBid({
     item,

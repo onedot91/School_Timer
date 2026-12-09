@@ -4,6 +4,7 @@ import {
   applyStudentEconomyTax,
   applyTeacherCurrencyDeduction,
   getKoreanDateKey,
+  getPendingTeacherDeductionAmount,
   getStudentEconomyState,
   getStudentInvestmentBalance,
   normalizeStudentEconomyStates,
@@ -1080,7 +1081,8 @@ export const finalizeAuctionAwardInSettings = (
   }
 
   const studentKey = String(award.winner);
-  if (balances[studentKey] < award.amount) {
+  const winnerState = getStudentEconomyState(normalizeStudentEconomyStates(current.studentEconomy), award.winner);
+  if (balances[studentKey] - getPendingTeacherDeductionAmount(winnerState.pendingDeductions) < award.amount) {
     throw new AuctionAwardError('INSUFFICIENT_CURRENCY_FOR_AUCTION_AWARD');
   }
 

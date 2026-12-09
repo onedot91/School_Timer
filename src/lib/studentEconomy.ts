@@ -1104,7 +1104,7 @@ export const applyStudentEconomyAction = ({
   let message = '';
   let ownAccountAmount = 0;
   const spend = (amount: number) => {
-    if (availableWallet < amount) throw new Error('INSUFFICIENT_AVAILABLE_CURRENCY');
+    if (availableWallet - getPendingTeacherDeductionAmount(state.pendingDeductions) < amount) throw new Error('INSUFFICIENT_AVAILABLE_CURRENCY');
     nextWallet -= amount;
   };
 
