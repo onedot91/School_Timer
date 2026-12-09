@@ -400,16 +400,68 @@ export const loadClasswordQuizRewardAmount = async (
     `weekly_mission_rewards?student_number=eq.${studentNumber}&week_key=eq.${encodeURIComponent(dateKey)}&mission_type=eq.${CLASSWORD_QUIZ_WEEKLY_MISSION_TYPE}&select=reward_amount&limit=1`,
   );
   const rewardAmount = parseRows(value)[0]?.reward_amount;
-  if (typeof rewardAmount !== 'number' || !Number.isInteger(rewardAmount)
-    || rewardAmount < 1 || rewardAmount > 10) return null;
+  if (!isQuizRewardAmount(rewardAmount)) return null;
   const entryId = `weekly-mission-classword_quiz_correct-${studentNumber}-${dateKey}`;
   const ledger = parseRows(await request(configuration,
     `wallet_ledger?student_number=eq.${studentNumber}&entry_id=eq.${encodeURIComponent(entryId)}&select=delta,reason,balance_before,balance_after&limit=2`,
   ));
+  return verifiedQuizRewardAmount(rewardAmount, ledger);
+};
+
+const isQuizRewardAmount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 10;
+
+// The reward counts only when the ledger holds exactly one matching weekly-mission entry.
+const verifiedQuizRewardAmount = (rewardAmount: unknown, ledger: readonly Record<string, unknown>[]): number | null => {
+  if (!isQuizRewardAmount(rewardAmount)) return null;
   const entry = ledger[0];
   return ledger.length === 1 && entry?.delta === rewardAmount && entry.reason === 'weekly_mission'
     && typeof entry.balance_before === 'number' && typeof entry.balance_after === 'number'
     && entry.balance_after - entry.balance_before === rewardAmount ? rewardAmount : null;
+};
+
+export type ClasswordStudentRead = {
+  readonly board: ClasswordBoard;
+  readonly customQuiz: ClasswordQuizDefinition | null;
+  readonly completions: readonly ClasswordQuizCompletion[];
+  readonly rewardAmount: number | null;
+};
+
+// The student classword screen in one database call (classword_student_read.sql). Until that SQL is applied
+// the same rows come from the separate reads. Completions cover every question of the day; the caller keeps
+// the ones of the resolved question.
+export const loadClasswordStudentRead = async (
+  configuration: ClasswordRepositoryConfiguration,
+  dateKey: string,
+  studentNumber: number,
+): Promise<ClasswordStudentRead> => {
+  let value: unknown;
+  try {
+    value = await request(configuration, 'rpc/classword_student_read', {
+      method: 'POST', body: JSON.stringify({ p_date: dateKey, p_student: studentNumber }),
+    });
+  } catch (error) {
+    if (!(error instanceof ClasswordRepositoryError && error.code === 'CLASSWORD_DATABASE_HTTP_404')) throw error;
+    const [board, customQuiz] = await Promise.all([loadClasswordBoard(configuration, dateKey), loadClasswordQuizDefinition(configuration, dateKey)]);
+    const completions = parseRows(await request(configuration,
+      `classword_quiz_completions?quiz_date=eq.${encodeURIComponent(dateKey)}&select=quiz_date,question_id,student_number,completed_at&order=student_number.asc`,
+    )).map(mapQuizCompletionRow);
+    const rewardAmount = completions.some(completion => completion.studentNumber === studentNumber)
+      ? await loadClasswordQuizRewardAmount(configuration, dateKey, studentNumber) : null;
+    return { board, customQuiz, completions, rewardAmount };
+  }
+  if (!isRecord(value)) throw new ClasswordRepositoryError(502, 'CLASSWORD_DATABASE_INVALID_RESPONSE');
+  const round = parseRows(value.rounds)[0];
+  const quiz = parseRows(value.quizzes)[0];
+  return {
+    board: {
+      dateKey,
+      ...resolveClasswordTopic(dateKey, round && typeof round.topic === 'string' ? round.topic : ''),
+      entries: parseRows(value.entries).map(mapEntryRow),
+    },
+    customQuiz: quiz ? mapQuizDefinitionRow(quiz) : null,
+    completions: parseRows(value.completions).map(mapQuizCompletionRow),
+    rewardAmount: verifiedQuizRewardAmount(parseRows(value.rewards)[0]?.reward_amount, parseRows(value.ledger)),
+  };
 };
 
 export const saveClasswordQuizCompletion = async (

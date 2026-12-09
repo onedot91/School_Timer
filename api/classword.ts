@@ -12,6 +12,8 @@ import {
   getDailyClasswordQuizDefinition,
   isClasswordQuizDefinitionAnswerCorrect,
   toClasswordQuizPrompt,
+  type ClasswordQuizCompletion,
+  type ClasswordQuizPrompt,
   type ClasswordQuizTeacherInput,
 } from '../src/lib/classwordQuiz.js';
 import {
@@ -33,6 +35,7 @@ import {
   loadClasswordQuizCompletions,
   loadClasswordQuizDefinition,
   loadClasswordQuizRewardAmount,
+  loadClasswordStudentRead,
   loadClasswordUsedTopics,
   pruneClasswordEntries,
   saveClasswordEntry,
@@ -224,6 +227,14 @@ const getRequestedDate = (request: ApiRequest, session: DeviceSession): string =
   return session.role === 'student' ? displayDate : dateKey;
 };
 
+const studentQuizState = (dateKey: string, question: ClasswordQuizPrompt, completion: ClasswordQuizCompletion | undefined, rewardAmount: number | null) => ({
+  dateKey,
+  question,
+  completed: completion !== undefined && rewardAmount !== null,
+  completedAt: rewardAmount !== null ? completion?.completedAt ?? null : null,
+  rewardAmount,
+});
+
 const handleGet = async (
   request: ApiRequest,
   response: ApiResponse,
@@ -262,13 +273,17 @@ const handleGet = async (
     const rewardAmount = completion
       ? await loadClasswordQuizRewardAmount(configuration, dateKey, session.studentNumber)
       : null;
-    response.status(200).json({
-      dateKey,
-      question,
-      completed: completion !== undefined && rewardAmount !== null,
-      completedAt: rewardAmount !== null ? completion?.completedAt ?? null : null,
-      rewardAmount,
-    });
+    response.status(200).json(studentQuizState(dateKey, question, completion, rewardAmount));
+    return;
+  }
+  if (getQueryString(request.query?.student) === '1') {
+    // The student screen's board and quiz in one call and one database read.
+    if (session.role !== 'student') throw new ClasswordApiError(403, 'STUDENT_REQUIRED');
+    const dateKey = getRequestedDate(request, session);
+    const read = await loadClasswordStudentRead(configuration, dateKey, session.studentNumber);
+    const question = toClasswordQuizPrompt(read.customQuiz ?? getDailyClasswordQuizDefinition(dateKey));
+    const completion = read.completions.find((candidate) => candidate.questionId === question.id && candidate.studentNumber === session.studentNumber);
+    response.status(200).json({ board: read.board, quiz: studentQuizState(dateKey, question, completion, completion ? read.rewardAmount : null) });
     return;
   }
   if (getQueryString(request.query?.usedTopics) === '1') {
