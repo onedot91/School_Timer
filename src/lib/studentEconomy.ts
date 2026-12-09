@@ -462,7 +462,7 @@ export interface StudentEconomyResult {
   applied: boolean;
   /** 지갑과 본인 예금·투자·대출 사이에서 옮긴 원금(지갑 기준 부호). 이자·투자 손익은 포함하지 않는다. */
   ownAccountAmount: number;
-  overdueLoan?: { repayment: number; penalty: number };
+  overdueLoan?: { repayment: number; penaltyTier: PenaltyTier };
 }
 
 export interface StudentEconomyTaxResult {
@@ -1112,20 +1112,20 @@ export const applyStudentEconomyAction = ({
     if (state.loan === 0 || !state.loanDueDate || state.loanDueDate >= todayDateKey) {
       return { state, wallet, reason, message: '', applied: false, ownAccountAmount: 0 };
     }
-    const penalty = Math.round(state.loan / 10);
     const pending = {
       id: requestId,
       settlementRequestId: `pending-${crypto.randomUUID()}`,
-      amount: state.loan + penalty,
-      teacherReason: `대출 기한 지남 · 상환 ${state.loan}고마 + 벌금 ${penalty}고마`,
+      amount: state.loan,
+      teacherReason: `대출 기한 지남 · 상환 ${state.loan}고마`,
       createdAt: new Date().toISOString(),
+      settleAt: 'weekly' as const,
     };
     return {
       state: { ...state, loan: 0, loanPrincipal: 0, loanDueDate: null,
         pendingDeductions: [...state.pendingDeductions, pending],
         processedRequestIds: [...state.processedRequestIds, requestId].slice(-MAX_PROCESSED_REQUESTS) },
       wallet, reason, message: '연체 금액을 차감 대기로 옮겼습니다.', applied: true, ownAccountAmount: 0,
-      overdueLoan: { repayment: state.loan, penalty },
+      overdueLoan: { repayment: state.loan, penaltyTier: 1 as const },
     };
   }
 

@@ -637,8 +637,8 @@ export const queueTeacherCurrencyDeductionInSettings = (
 // 벌금: 금액은 지금의 총재산으로 고정하고, 가능한 만큼 즉시 차감, 나머지는 주급 정산 대기로 남긴다.
 export const applyTeacherPenaltiesInSettings = (
   value: Record<string, unknown>,
-  { studentNumbers, tier, teacherReason, requestId, createdAt = new Date().toISOString() }: {
-    studentNumbers: readonly number[]; tier: PenaltyTier; teacherReason: string; requestId: string; createdAt?: string;
+  { studentNumbers, tier, teacherReason, requestId, createdAt = new Date().toISOString(), silent = false }: {
+    studentNumbers: readonly number[]; tier: PenaltyTier; teacherReason: string; requestId: string; createdAt?: string; silent?: boolean;
   },
 ): Record<string, unknown> => studentNumbers.reduce<Record<string, unknown>>((next, studentNumber) => {
   const studentRequestId = `${requestId}-${studentNumber}`;
@@ -652,7 +652,7 @@ export const applyTeacherPenaltiesInSettings = (
   const immediate = Math.min(amount, totalAssets);
   let result = next;
   if (immediate > 0) {
-    result = applyTeacherCurrencyDeductionInSettings(result, { studentNumber, amount: immediate, teacherReason, requestId: nowId, createdAt }).value;
+    result = applyTeacherCurrencyDeductionInSettings(result, { studentNumber, amount: immediate, teacherReason, requestId: nowId, createdAt, silent }).value;
   }
   if (amount > immediate) {
     result = queueTeacherCurrencyDeductionInSettings(result, { studentNumber, amount: amount - immediate, teacherReason, requestId: laterId, createdAt, penaltyTier: tier });

@@ -8,6 +8,7 @@ interface StudentEconomySettingsPatch {
   readonly currencyHistoryEntries: CurrencyHistory;
   readonly studentEconomyEntries: StudentEconomyStates;
   readonly studentLife: StudentLifeState;
+  readonly auction?: Readonly<Record<string, unknown>>;
 }
 
 const toRecord = (value: unknown): Record<string, unknown> => (
@@ -27,6 +28,7 @@ export const patchStudentEconomySettings = ({
   currencyHistoryEntries,
   studentEconomyEntries,
   studentLife,
+  auction = {},
 }: StudentEconomySettingsPatch) => {
   const current = toRecord(currentValue);
   return {
@@ -35,5 +37,6 @@ export const patchStudentEconomySettings = ({
     currencyHistory: patchEntries(current.currencyHistory, currencyHistoryEntries),
     studentEconomy: patchEntries(current.studentEconomy, studentEconomyEntries),
     studentLife,
+    ...auction,
   };
 };

@@ -1,5 +1,5 @@
 import { normalizeStudentLifeState } from '../../src/lib/studentLife.js';
-import { normalizeCurrencyHistory } from '../../src/lib/currency.js';
+import { normalizeAuctionItems, normalizeCurrencyBalances, normalizeCurrencyHistory } from '../../src/lib/currency.js';
 import { applyStudentEconomyAction, normalizeStudentEconomyState } from '../../src/lib/studentEconomy.js';
 import { updateStudentEconomy } from '../../src/lib/studentEconomyClient.js';
 import assert from 'node:assert/strict';
@@ -161,16 +161,30 @@ test('연체 전환은 학생 범위 상태와 돝돝 편지를 함께 저장하
     assert.equal(current.studentEconomy['1'].loan, 0);
     const pending = current.studentEconomy['1'].pendingDeductions;
     assert.ok(Array.isArray(pending));
-    assert.equal(pending[0].amount, 61);
+    assert.equal(pending[0].amount, 55);
+    assert.equal(normalizeCurrencyBalances(current.currencyBalances)['1'], 145 - 36);
     const letters = normalizeStudentLifeState(current.studentLife).letters;
     assert.equal(letters.filter(letter => letter.senderLabel === '은행원 돝돝').length, 1);
-    assert.match(letters[0].content, /연체 벌금 6고마/);
+    assert.match(letters.find(letter => letter.senderLabel === '은행원 돝돝')?.content ?? '', /55고마/);
     assert.deepEqual(current.studentEconomy['2'], previousValue.studentEconomy[2]);
     assert.deepEqual(Reflect.get(current.currencyHistory as object, '2'), previousValue.currencyHistory[2]);
     assert.equal((await act(1, { type: 'settle_overdue_loan' }, 'overdue-api-request-2')).statusCode, 200);
     assert.equal(normalizeStudentLifeState(db.value().studentLife).letters.length, letters.length);
   }, { ...previousValue, studentEconomy: { ...previousValue.studentEconomy,
     1: { loan: 55, loanPrincipal: 50, loanDueDate: '2020-01-01' } } });
+});
+
+test('연체 벌금으로 감당 못 하게 된 입찰은 취소되고 입찰 기록도 함께 저장된다', async () => {
+  const [item] = normalizeAuctionItems(null);
+  await withFixture(async (db) => {
+    assert.equal((await act(1, { type: 'settle_overdue_loan' }, 'overdue-api-request-bid')).statusCode, 200);
+    const current = db.value();
+    assert.deepEqual(Reflect.get(Object(current.auctionBids), item.id), { amount: 0, bidder: null });
+    const history = Reflect.get(Object(current.auctionBidHistory), item.id);
+    assert.ok(Array.isArray(history) && history.length === 0);
+  }, { ...previousValue, auctionBids: { [item.id]: { amount: 100, bidder: 1 } },
+    auctionBidHistory: { [item.id]: [{ itemId: item.id, bidder: 1, amount: 100, createdAt: '2026-08-26T01:00:00.000Z' }] },
+    studentEconomy: { ...previousValue.studentEconomy, 1: { loan: 55, loanPrincipal: 50, loanDueDate: '2020-01-01' } } });
 });
 
 test('학생 예금은 학생 지갑·경제 상태·새 원장만 트랜잭션으로 저장한다', async () => {

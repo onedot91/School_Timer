@@ -25,7 +25,15 @@ export const economyStorageScope = (
     resources.push(selector); writeResources.push(selector); revisionKeys.add(selector.path);
   };
   const requestKey = requestId.slice(-36);
-  if (action.type === 'settle_overdue_loan') addLetter(`bank-${requestKey}-overdue`);
+  if (action.type === 'settle_overdue_loan') {
+    addLetter(`bank-${requestKey}-overdue`);
+    // 벌금 뒤 감당 못 하는 입찰은 취소되므로 입찰과 입찰 기록을 쓴다.
+    for (const path of ['/auctionBids', '/auctionBidHistory']) {
+      if (!resources.some(item => item.path === path)) resources.push({ path });
+      writeResources.push({ path });
+    }
+    revisionKeys.add('scope:auctionBidHistory:shared');
+  }
   if (action.type === 'borrow') addLetter(`bank-${requestKey}-loan`);
   if (action.type === 'claim_deposit') addLetter(`bank-${requestKey}-deposit-mature`);
   if (action.type === 'transfer' && Number.isInteger(action.recipientNumber) && action.recipientNumber >= 1 && action.recipientNumber <= 23) {
