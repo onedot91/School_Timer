@@ -94,6 +94,9 @@ test('real PostgreSQL: atomic bids preserve wallet reservations, replay, busines
     assert.deepEqual(await call(8, 'racing-equal-raise', 0, 200), { status: 400, body: { error: 'BID_TOO_LOW', businessRejected: true } });
     const oneCoinRaise = await call(8, 'one-coin-raise', 0, 201);
     assert.equal(oneCoinRaise.status, 200, JSON.stringify(oneCoinRaise.body));
+    // Queued teacher penalties are not spendable: 1000 - 900 pending leaves 100.
+    writeResource('/studentEconomy/9', 'studentEconomy', { kind: 'value', parentKey: '/studentEconomy', member: '9', data: { pendingDeductions: [{ id: 'fixture-pending', amount: 900, teacherReason: 'fixture', createdAt: at }] } });
+    assert.deepEqual(await call(9, 'pending-blocks-bid', 0, 300), { status: 400, body: { error: 'INSUFFICIENT_FUNDS', businessRejected: true } });
     const reservations = await Promise.all([call(2, 'reserve-first-item', 0, 700), call(2, 'reserve-second-item', 1, 700)]);
     assert.deepEqual(reservations.map(result => result.status).sort(), [200, 400], JSON.stringify(reservations));
     assert.deepEqual(reservations.find(result => result.status === 400)?.body, { error: 'INSUFFICIENT_FUNDS', businessRejected: true });

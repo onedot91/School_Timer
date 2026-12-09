@@ -124,6 +124,7 @@ create or replace function public.donate_to_class_goal_v2(
 declare
   v_balance integer;
   v_reserved bigint;
+  v_pending bigint;
   v_target integer;
   v_total integer;
   v_enabled boolean;
@@ -181,7 +182,13 @@ begin
     where bid.value->>'parentKey'='/auctionBids' and (bid.value->'data'->>'bidder')::integer=p_student_number
       and not exists(select 1 from public.storage_resources award where award.value->>'parentKey'='/auctionAwards'
         and award.value->>'member'=bid.value->>'member' and award.value->'data' is distinct from 'null'::jsonb);
-  if p_amount>greatest(0,v_balance-v_reserved) then raise exception 'INSUFFICIENT_AVAILABLE_CURRENCY'; end if;
+  -- Queued teacher penalties are unavoidable, so they are not spendable on donations.
+  select coalesce(sum(case when item->>'amount' ~ '^\d+$' then (item->>'amount')::integer else 0 end),0) into v_pending
+    from public.storage_resources e
+    cross join lateral jsonb_array_elements(case when jsonb_typeof(e.value#>'{data,pendingDeductions}')='array'
+      then e.value#>'{data,pendingDeductions}' else '[]'::jsonb end) item
+    where e.resource_key='/studentEconomy/'||p_student_number and not e.deleted;
+  if p_amount>greatest(0,v_balance-v_reserved-v_pending) then raise exception 'INSUFFICIENT_AVAILABLE_CURRENCY'; end if;
   if jsonb_typeof(p_thank_you_letter) is distinct from 'object'
     or p_thank_you_letter->>'id' is distinct from p_request_id
     or (p_thank_you_letter->>'recipient')::integer is distinct from p_student_number

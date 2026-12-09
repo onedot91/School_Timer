@@ -388,6 +388,7 @@ declare
   v_donation jsonb;
   v_balance integer := 100;
   v_reserved integer := 0;
+  v_pending integer := 0;
   v_target integer := 0;
   v_total integer := 0;
   v_created_at timestamptz := now();
@@ -459,7 +460,15 @@ begin
       v_value -> 'auctionAwards' -> bid.key <> 'null'::jsonb
     );
 
-  if p_amount > greatest(0, v_balance - v_reserved) then
+  select coalesce(sum(case when item ->> 'amount' ~ '^\d+$' then (item ->> 'amount')::integer else 0 end), 0)
+  into v_pending
+  from jsonb_array_elements(case
+    when jsonb_typeof(v_value -> 'studentEconomy' -> v_student_key -> 'pendingDeductions') = 'array'
+      then v_value -> 'studentEconomy' -> v_student_key -> 'pendingDeductions'
+    else '[]'::jsonb
+  end) item;
+
+  if p_amount > greatest(0, v_balance - v_reserved - v_pending) then
     raise exception 'INSUFFICIENT_AVAILABLE_CURRENCY';
   end if;
 
