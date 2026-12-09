@@ -11614,7 +11614,7 @@ export default function TimerPage() {
             <div>
               <h3 className="section-title text-[length:var(--type-heading)] font-black text-[var(--teacher-text)]">1인 1역</h3>
               <p className="mt-1 text-[length:var(--type-label)] font-bold text-[var(--teacher-text-secondary)]">
-                평일마다 담당 번호가 한 칸씩 이동합니다. 완료 +20고마, 미수행 -20고마
+                평일마다 담당 번호가 한 칸씩 이동합니다. 완료 +20고마, 미수행 총자산의 1/4 차감
               </p>
             </div>
             <label className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--teacher-border)] bg-[var(--teacher-surface-muted)] px-4 font-extrabold text-[var(--teacher-accent)]">
@@ -11680,7 +11680,7 @@ export default function TimerPage() {
                       aria-pressed={result === 'penalized'}
                       className={`min-h-11 rounded-[0.75rem] border border-[var(--teacher-urgent)] px-2 text-[length:var(--type-label)] font-black text-[var(--teacher-urgent)] transition-colors hover:bg-[var(--teacher-urgent-soft)] disabled:cursor-not-allowed disabled:text-[var(--teacher-text-secondary)] ${result === 'penalized' ? 'bg-[var(--teacher-urgent-soft)]' : 'bg-white'}`}
                     >
-                      {result === 'penalized' ? '차감 취소' : '-20 차감'}
+                      {result === 'penalized' ? '차감 취소' : '1/4 차감'}
                     </button>
                   </div>
                 </div>
