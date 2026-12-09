@@ -76,3 +76,53 @@ test('벌금 뒤 감당 못 하는 경매 입찰은 취소된다', () => {
   assert.equal(walletOf(next, 3), 90);
   assert.deepEqual(normalizeAuctionBids(next.auctionBids, AUCTION_ITEM_IDS)[itemA], { amount: 0, bidder: null });
 });
+
+// --- 주급 정산 ---
+import { createWeeklyCurrencyCycle } from './currency.js';
+import { storeStudentPetSnapshot, STUDENT_PET_STORAGE_KEY } from './studentPet.js';
+
+const cycleAt = '2026-12-14T01:00:00.000Z';
+const pendingItem = (amount: number, extra: Record<string, unknown> = {}) => ({
+  id: 'pend-1', settlementRequestId: 'pending-abc', amount, teacherReason: '검수용 사유', createdAt, ...extra,
+});
+const cycle = (pending: unknown[]) => createWeeklyCurrencyCycle({
+  currencyBalances: { 1: 0 }, currencyHistory: {}, studentLife: { letters: [] },
+  studentEconomy: { 1: { pendingDeductions: pending } },
+}, cycleAt, cycleAt, cycleAt);
+
+test('주급 지급 뒤 대기 벌금을 지갑에서 차감한다', () => {
+  const baseline = cycle([]).balances['1'];
+  assert.ok(baseline > 50);
+  const result = cycle([pendingItem(50, { settleAt: 'weekly', penaltyTier: 1 })]);
+  assert.equal(result.balances['1'], baseline - 50);
+  assert.equal(getStudentEconomyState(normalizeStudentEconomyStates(result.economy), 1).pendingDeductions.length, 0);
+});
+
+test('주급이 대기액보다 적으면 가능한 만큼만 차감하고 나머지는 남긴다', () => {
+  const baseline = cycle([]).balances['1'];
+  const result = cycle([pendingItem(baseline + 500, { settleAt: 'weekly' })]);
+  assert.equal(result.balances['1'], 0);
+  const [rest] = getStudentEconomyState(normalizeStudentEconomyStates(result.economy), 1).pendingDeductions;
+  assert.equal(rest.amount, 500);
+});
+
+test('settleAt이 없는 기존 대기 항목도 주급에 정산된다', () => {
+  const baseline = cycle([]).balances['1'];
+  assert.equal(cycle([pendingItem(10)]).balances['1'], baseline - 10);
+});
+
+test('학생 앱 저장만으로는 대기 벌금이 정산되지 않는다', () => {
+  const values = new Map<string, string>();
+  const base = world({ 3: { wallet: 100 } });
+  const withPending = { ...base, studentEconomy: { '3': { pendingDeductions: [pendingItem(30, { settleAt: 'weekly' })] } } };
+  const ok = storeStudentPetSnapshot({
+    studentPets: {}, currencyBalances: normalizeCurrencyBalances(withPending.currencyBalances), currencyHistory: {},
+    studentEconomy: normalizeStudentEconomyStates(withPending.studentEconomy), studentLife: { letters: [], mailbox: {} } as never,
+    auctionItems: [], auctionBids: {}, auctionBidHistory: {}, auctionAwards: {},
+  }, { getItem: key => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); } });
+  assert.equal(ok, true);
+  const persisted: unknown = JSON.parse(values.get(STUDENT_PET_STORAGE_KEY) ?? '{}');
+  assert.ok(persisted && typeof persisted === 'object');
+  assert.equal(normalizeCurrencyBalances(Reflect.get(persisted, 'currencyBalances'))['3'], 100);
+  assert.equal(getStudentEconomyState(normalizeStudentEconomyStates(Reflect.get(persisted, 'studentEconomy')), 3).pendingDeductions.length, 1);
+});

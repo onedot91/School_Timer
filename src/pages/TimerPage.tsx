@@ -7702,6 +7702,7 @@ export default function TimerPage() {
       const interestHistoryCreatedAt = new Date().toISOString();
       const taxHistoryCreatedAt = new Date().toISOString();
       const allowanceHistoryCreatedAt = new Date().toISOString();
+      const snapshot = loadStoredStudentPetSnapshot();
       const currencyCycle = createWeeklyCurrencyCycle(
         {
           currencyBalances: currencyBalancesRef.current,
@@ -7717,7 +7718,6 @@ export default function TimerPage() {
       const nextHistory = currencyCycle.history;
       const taxedStudentEconomyStates = currencyCycle.economy;
 
-      const snapshot = loadStoredStudentPetSnapshot();
       if (!storeStudentPetSnapshot({
         ...snapshot,
         currencyBalances: nextBalances,

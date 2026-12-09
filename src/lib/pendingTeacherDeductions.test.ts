@@ -104,7 +104,7 @@ test('충분한 보상 이후 전액 차감하고 대기를 해제하며 재시�
   assert.equal(normalizeCurrencyBalances(after.currencyBalances)['14'], 2);
   assert.equal(state(after).pendingDeductions.length, 0);
   assert.equal(normalizeCurrencyHistory(after.currencyHistory)['14'][0]?.delta, -10);
-  assert.equal(normalizeStudentLifeState(after.studentLife).letters.length, 1);
+  assert.equal(normalizeStudentLifeState(after.studentLife).letters.length, 0);
   assert.deepEqual(settlePendingTeacherDeductionsInSettings(after, createdAt), after);
 });
 
@@ -142,7 +142,7 @@ test('자동 차감은 다른 학생의 비정규화 원본과 미지의 필드�
   assert.deepEqual(Reflect.get(after.currencyHistory, '3'), [{ id: 'opaque-history' }]);
 });
 
-test('로컬 mock 저장에도 차감 기록·경제 상태·편지가 함께 반영된다', () => {
+test('로컬 mock 저장은 대기 차감을 정산하지 않고 그대로 보존한다', () => {
   const before = queue();
   const values = new Map<string, string>();
   const snapshot = { studentPets: {}, currencyBalances: normalizeCurrencyBalances({ '14': 12 }), currencyHistory: normalizeCurrencyHistory(before.currencyHistory),
@@ -153,9 +153,9 @@ test('로컬 mock 저장에도 차감 기록·경제 상태·편지가 함께 �
   assert.equal(saved, true);
   const persisted: unknown = JSON.parse(values.get(STUDENT_PET_STORAGE_KEY) ?? '{}');
   assert.ok(persisted && typeof persisted === 'object');
-  assert.equal(normalizeCurrencyBalances(Reflect.get(persisted, 'currencyBalances'))['14'], 2);
-  assert.equal(normalizeStudentLifeState(Reflect.get(persisted, 'studentLife')).letters.length, 1);
-  assert.equal(getStudentEconomyState(normalizeStudentEconomyStates(Reflect.get(persisted, 'studentEconomy')), 14).pendingDeductions.length, 0);
+  assert.equal(normalizeCurrencyBalances(Reflect.get(persisted, 'currencyBalances'))['14'], 12);
+  assert.equal(normalizeStudentLifeState(Reflect.get(persisted, 'studentLife')).letters.length, 0);
+  assert.equal(getStudentEconomyState(normalizeStudentEconomyStates(Reflect.get(persisted, 'studentEconomy')), 14).pendingDeductions.length, 1);
 });
 
 test('학생 범위의 교사 차감 명령은 다른 학생의 원본 기록을 쓰지 않는다', () => {

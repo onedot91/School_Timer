@@ -475,12 +475,14 @@ export const applyTeacherCurrencyDeductionInSettings = (
     teacherReason,
     requestId,
     createdAt = new Date().toISOString(),
+    silent = false,
   }: {
     studentNumber: number;
     amount: number;
     teacherReason: string;
     requestId: string;
     createdAt?: string;
+    silent?: boolean;
   },
 ) => {
   if (!CURRENCY_STUDENT_NUMBERS.includes(studentNumber)) throw new Error('INVALID_STUDENT_NUMBER');
@@ -529,7 +531,7 @@ export const applyTeacherCurrencyDeductionInSettings = (
     ...history,
     [studentKey]: [historyEntry, ...(history[studentKey] ?? [])],
   });
-  const nextLife = normalizedReason === '화폐 조정' ? current.studentLife : createTeacherCurrencyDeductionLetter(current.studentLife, {
+  const nextLife = silent || normalizedReason === '화폐 조정' ? current.studentLife : createTeacherCurrencyDeductionLetter(current.studentLife, {
     studentNumber, amount, teacherReason: normalizedReason, requestId, createdAt,
     depositDeduction: deduction.depositDeduction,
     investmentDeduction: deduction.investmentDeduction,
@@ -669,7 +671,7 @@ export const settlePendingTeacherDeductionsInSettings = (value: Record<string, u
       const amount = Math.min(pending.amount, wallet + current.deposit + getStudentInvestmentBalance(current));
       if (amount <= 0) break;
       const result = applyTeacherCurrencyDeductionInSettings(next, { studentNumber, amount, teacherReason: pending.teacherReason,
-        requestId: `${pending.settlementRequestId}-${pending.amount}`, createdAt });
+        requestId: `${pending.settlementRequestId}-${pending.amount}`, createdAt, silent: true });
       const economies = normalizeStudentEconomyStates(result.value.studentEconomy);
       const settled = getStudentEconomyState(economies, studentNumber);
       const key = String(studentNumber);
@@ -1224,16 +1226,15 @@ export const createWeeklyCurrencyCycle = (
     'tax',
     taxCreatedAt,
   );
+  const settled = settlePendingTeacherDeductionsInSettings({
+    currencyBalances: balances,
+    currencyHistory: appendChanges(historyAfterTax, taxResult.balances, balances, 'allowance', allowanceCreatedAt),
+    studentEconomy: taxResult.economy,
+  }, allowanceCreatedAt);
   return {
-    balances,
-    economy: taxResult.economy,
-    history: appendChanges(
-      historyAfterTax,
-      taxResult.balances,
-      balances,
-      'allowance',
-      allowanceCreatedAt,
-    ),
+    balances: normalizeCurrencyBalances(settled.currencyBalances),
+    economy: normalizeStudentEconomyStates(settled.studentEconomy),
+    history: normalizeCurrencyHistory(settled.currencyHistory),
   };
 };
 

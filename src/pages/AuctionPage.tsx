@@ -1,4 +1,3 @@
-import { settlePendingTeacherDeductionsInSettings } from '../lib/currency';
 import { appDataMode } from '../lib/dataMode';
 import { getAuctionBidErrorMessage } from '../lib/auctionBidError';
 import { mergeStudentEconomyLife } from '../lib/studentEconomyClient';
@@ -2315,14 +2314,6 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
             createdAt: bankMailCreatedAt,
           });
           savedStudentLife = createStudentLetter(savedStudentLife, houseLetter);
-        }
-        if (action.type === 'settle_overdue_loan' && result.applied) {
-          const settled = settlePendingTeacherDeductionsInSettings({ currencyBalances: nextBalances,
-            currencyHistory: savedHistory, studentEconomy: savedEconomyStates, studentLife: savedStudentLife }, bankMailCreatedAt, [studentNumber]);
-          nextBalances = normalizeCurrencyBalances(settled.currencyBalances);
-          savedHistory = normalizeCurrencyHistory(settled.currencyHistory);
-          savedEconomyStates = normalizeStudentEconomyStates(settled.studentEconomy);
-          savedStudentLife = normalizeStudentLifeState(settled.studentLife);
         }
         savedBalances = nextBalances;
         if (!storeStudentPetSnapshot({
