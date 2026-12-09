@@ -97,8 +97,13 @@ export const storageCommandScope = (action: string, payload: unknown, session: D
       }
     } else if (action === 'teacher.currency.deduct') {
       money(target); add({ path: '/studentEconomy', students: target.length ? target : allStudents }); target.forEach(number => mail(number));
+      // 벌금 뒤 감당 못 하는 입찰은 취소되므로 경매 입찰을 읽고 쓴다.
+      auction.forEach(name => field(name));
     } else if (action === 'teacher.role.result') {
       field('classroomRoleMission'); money(target); target.forEach(number => mail(number));
+      // 벌금 대기와 입찰 취소를 쓰므로 학생 경제 상태와 경매 항목도 읽고 쓴다.
+      add({ path: '/studentEconomy', students: target.length ? target : allStudents });
+      auction.forEach(name => field(name));
     } else if (action === 'teacher.auction.finalize' || action === 'teacher.auction.remove') {
       auction.forEach(name => field(name));
       // An auction can refund the persisted winner, not an owner supplied by the browser.

@@ -15,10 +15,12 @@ import {
 } from '../src/lib/currency.js';
 import { createHousePurchaseLetter, HOUSE_CREATOR_REWARD } from '../src/lib/studentHouseReward.js';
 import { createBankMailboxLetters } from '../src/lib/bankMailbox.js';
+import { applyTeacherPenaltiesInSettings } from '../src/lib/currency.js';
 import {
   applyStudentEconomyAction,
   getKoreanDateKey,
   normalizeStudentEconomyState,
+  getStudentEconomyState,
   normalizeStudentEconomyStates,
   type StudentEconomyAction,
 } from '../src/lib/studentEconomy.js';
@@ -333,28 +335,48 @@ const createDomainMutation = (
         studentLife,
       )
     : studentLife;
+  // 연체: 원금은 대기에 넣고, 벌금은 1단계로 즉시 차감한다. 감당 못 하는 입찰은 취소된다.
+  const penalized = result.applied && result.overdueLoan
+    ? applyTeacherPenaltiesInSettings({
+      ...current,
+      currencyBalances: nextBalances,
+      currencyHistory: nextHistory,
+      studentEconomy: { ...economyStates, [studentKey]: result.state },
+      studentLife: nextStudentLife,
+    }, {
+      studentNumbers: [studentNumber], tier: result.overdueLoan.penaltyTier, teacherReason: '대출 기한 지남',
+      requestId: `overdue-${requestId}`, createdAt, silent: true,
+    })
+    : null;
+  const finalBalances = penalized ? normalizeCurrencyBalances(penalized.currencyBalances) : nextBalances;
+  const finalHistory = penalized ? normalizeCurrencyHistory(penalized.currencyHistory) : nextHistory;
+  const finalState = penalized ? getStudentEconomyState(normalizeStudentEconomyStates(penalized.studentEconomy), studentNumber) : result.state;
+  const finalLife = penalized ? normalizeStudentLifeState(penalized.studentLife) : nextStudentLife;
   const currencyBalanceEntries = Object.fromEntries(
-    changedStudentKeys.map((key) => [key, nextBalances[key] ?? DEFAULT_CURRENCY_BALANCE]),
+    changedStudentKeys.map((key) => [key, finalBalances[key] ?? DEFAULT_CURRENCY_BALANCE]),
   );
   const currencyHistoryEntries = Object.fromEntries(
-    changedStudentKeys.map((key) => [key, nextHistory[key] ?? []]),
+    changedStudentKeys.map((key) => [key, finalHistory[key] ?? []]),
   );
   const nextValue = patchStudentEconomySettings({
     currentValue: current,
     currencyBalanceEntries,
     currencyHistoryEntries,
-    studentEconomyEntries: { [studentKey]: result.state },
-    studentLife: nextStudentLife,
+    studentEconomyEntries: { [studentKey]: finalState },
+    studentLife: finalLife,
+    ...(penalized ? { auction: Object.fromEntries(
+      (['auctionBids', 'auctionBidHistory'] as const).flatMap((key) => (penalized[key] !== current[key] ? [[key, penalized[key]]] : [])),
+    ) } : {}),
   });
 
   return {
     nextValue,
     response: {
-      balance: result.wallet,
+      balance: finalBalances[studentKey] ?? result.wallet,
       currencyBalanceEntries,
       currencyHistoryEntries,
-      studentEconomy: result.state,
-      studentLife: nextStudentLife,
+      studentEconomy: finalState,
+      studentLife: finalLife,
       message: result.message,
       applied: result.applied,
       ...(result.applied && (action.type === 'borrow' || action.type === 'repay')

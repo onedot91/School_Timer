@@ -11,6 +11,7 @@ import { getNumberBaseballGameId, createNumberBaseballAnswer, createNumberBaseba
 import { getKoreanIsoWeekKey } from '../lib/weeklyMission.js';
 import { decodeCircleDrawingPoints, getCircleDrawingChallenge, getCircleDrawingDateKey, getCircleDrawingProgressKey, getCircleDrawingReward, getCircleDrawingRewardId, getStudentCircleDrawingProgressFromSettings, scoreCircleDrawing } from '../lib/circleDrawing.js';
 import { getKoreanDateKey } from '../lib/classword.js';
+import { getPendingTeacherDeductionAmount, getStudentAvailableBalance, getStudentEconomyState, normalizeStudentEconomyStates } from '../lib/studentEconomy.js';
 
 const record = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {};
 const fail = (code = 'STUDENT_COMMAND_INVALID'): never => { throw Object.assign(new Error(code), { code, status: 400 }); };
@@ -91,7 +92,8 @@ export const applyStudentStorageCommand = (
       const items = normalizeAuctionItems(current.auctionItems), itemIds = items.map(({ id }) => id);
       const reserved = getReservedAuctionBidAmount(normalizeAuctionBids(current.auctionBids, itemIds), studentNumber, undefined, normalizeAuctionAwards(current.auctionAwards, itemIds), itemIds);
       const before = balances[studentKey];
-      if (before - reserved < STUDENT_PET_FEED_AMOUNT) return fail('INSUFFICIENT_FUNDS');
+      const economy = getStudentEconomyState(normalizeStudentEconomyStates(current.studentEconomy), studentNumber);
+      if (getStudentAvailableBalance(before, economy, reserved) < STUDENT_PET_FEED_AMOUNT) return fail('INSUFFICIENT_FUNDS');
       // Every pet hatched: no egg is left to feed, so nothing is charged.
       if (hasHatchedEveryStudentPet(pet)) return fail('PET_UPDATE_REJECTED');
       next = feedStudentPetEgg(pet, studentNumber);
@@ -126,7 +128,8 @@ export const applyStudentStorageCommand = (
     const bids = normalizeAuctionBids(current.auctionBids, ids), awards = normalizeAuctionAwards(current.auctionAwards, ids), history = normalizeAuctionBidHistory(current.auctionBidHistory, ids);
     const window = getAuctionSealedWindow(Date.parse(context.createdAt), current.weeklySchedule, current.scheduleClockOffsetSeconds);
     const rejection = checkAuctionBid({ item, bids, history, awards, activeItemIds: ids, window, studentNumber, amount,
-      balance: normalizeCurrencyBalances(current.currencyBalances)[studentKey],
+      balance: normalizeCurrencyBalances(current.currencyBalances)[studentKey]
+        - getPendingTeacherDeductionAmount(getStudentEconomyState(normalizeStudentEconomyStates(current.studentEconomy), studentNumber).pendingDeductions),
     });
     if (rejection) return fail(rejection);
     const entry = { itemId: item.id, bidder: studentNumber, amount, createdAt: context.createdAt };

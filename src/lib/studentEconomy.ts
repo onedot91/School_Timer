@@ -1,3 +1,4 @@
+import { isPenaltyTier, type PenaltyTier } from './penalty.js';
 import type { CurrencyHistoryReason } from './currency.js';
 import { isPersistedStudentNumber } from './studentIdentity.js';
 
@@ -268,6 +269,8 @@ export interface PendingTeacherDeduction {
   readonly amount: number;
   readonly teacherReason: string;
   readonly createdAt: string;
+  readonly settleAt?: 'weekly';
+  readonly penaltyTier?: PenaltyTier;
 }
 
 export const normalizePendingTeacherDeductions = (value: unknown): PendingTeacherDeduction[] => {
@@ -283,13 +286,24 @@ export const normalizePendingTeacherDeductions = (value: unknown): PendingTeache
       || source.teacherReason.trim().length === 0 || typeof source.createdAt !== 'string'
       || !Number.isFinite(Date.parse(source.createdAt))) return [];
     seen.add(source.id);
-    return [{ id: source.id, settlementRequestId: source.settlementRequestId, amount: source.amount, teacherReason: source.teacherReason.trim().slice(0, 60), createdAt: source.createdAt }];
+    return [{
+      id: source.id, settlementRequestId: source.settlementRequestId, amount: source.amount,
+      teacherReason: source.teacherReason.trim().slice(0, 60), createdAt: source.createdAt,
+      ...(source.settleAt === 'weekly' ? { settleAt: 'weekly' as const } : {}),
+      ...(isPenaltyTier(source.penaltyTier) ? { penaltyTier: source.penaltyTier } : {}),
+    }];
   });
 };
 
 export const getPendingTeacherDeductionAmount = (deductions: readonly PendingTeacherDeduction[]): number => (
   deductions.reduce((sum, deduction) => sum + deduction.amount, 0)
 );
+
+export const getStudentAvailableBalance = (
+  wallet: number,
+  state: Pick<StudentEconomyState, 'pendingDeductions'>,
+  reservedBidAmount: number,
+): number => Math.max(0, wallet - reservedBidAmount - getPendingTeacherDeductionAmount(state.pendingDeductions));
 
 export interface StudentEconomyState {
   pendingDeductions: PendingTeacherDeduction[];
@@ -448,7 +462,7 @@ export interface StudentEconomyResult {
   applied: boolean;
   /** 지갑과 본인 예금·투자·대출 사이에서 옮긴 원금(지갑 기준 부호). 이자·투자 손익은 포함하지 않는다. */
   ownAccountAmount: number;
-  overdueLoan?: { repayment: number; penalty: number };
+  overdueLoan?: { repayment: number; penaltyTier: PenaltyTier };
 }
 
 export interface StudentEconomyTaxResult {
@@ -1090,7 +1104,7 @@ export const applyStudentEconomyAction = ({
   let message = '';
   let ownAccountAmount = 0;
   const spend = (amount: number) => {
-    if (availableWallet < amount) throw new Error('INSUFFICIENT_AVAILABLE_CURRENCY');
+    if (availableWallet - getPendingTeacherDeductionAmount(state.pendingDeductions) < amount) throw new Error('INSUFFICIENT_AVAILABLE_CURRENCY');
     nextWallet -= amount;
   };
 
@@ -1098,20 +1112,20 @@ export const applyStudentEconomyAction = ({
     if (state.loan === 0 || !state.loanDueDate || state.loanDueDate >= todayDateKey) {
       return { state, wallet, reason, message: '', applied: false, ownAccountAmount: 0 };
     }
-    const penalty = Math.round(state.loan / 10);
     const pending = {
       id: requestId,
       settlementRequestId: `pending-${crypto.randomUUID()}`,
-      amount: state.loan + penalty,
-      teacherReason: `대출 기한 지남 · 상환 ${state.loan}고마 + 벌금 ${penalty}고마`,
+      amount: state.loan,
+      teacherReason: `대출 기한 지남 · 상환 ${state.loan}고마`,
       createdAt: new Date().toISOString(),
+      settleAt: 'weekly' as const,
     };
     return {
       state: { ...state, loan: 0, loanPrincipal: 0, loanDueDate: null,
         pendingDeductions: [...state.pendingDeductions, pending],
         processedRequestIds: [...state.processedRequestIds, requestId].slice(-MAX_PROCESSED_REQUESTS) },
       wallet, reason, message: '연체 금액을 차감 대기로 옮겼습니다.', applied: true, ownAccountAmount: 0,
-      overdueLoan: { repayment: state.loan, penalty },
+      overdueLoan: { repayment: state.loan, penaltyTier: 1 as const },
     };
   }
 

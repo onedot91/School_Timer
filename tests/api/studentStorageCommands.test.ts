@@ -149,3 +149,20 @@ test('감정 입력과 하루 보상을 함께 저장하며 같은 날 수정은
   assert.deepEqual((second.studentEmotionHistory as Record<string, unknown[]>)['1'].at(-1), untouched);
   assert.equal(normalizeCurrencyHistory(second.currencyHistory)['1'].length, 1);
 });
+
+const pendingFor = (amount: number) => ({ '1': { pendingDeductions: [{ id: 'pend-1', settlementRequestId: 'pending-abc', amount, teacherReason: '검수용', createdAt: context.createdAt, settleAt: 'weekly' }] } });
+
+test('차감 대기 금액은 펫 먹이 사용 가능 잔액에서 제외된다', () => {
+  assert.throws(() => apply({ ...fixture(), studentEconomy: pendingFor(96) }, 'student.pet.feed', {}), /INSUFFICIENT_FUNDS/);
+  const after = apply({ ...fixture(), studentEconomy: pendingFor(95) }, 'student.pet.feed', {});
+  assert.equal(normalizeCurrencyBalances(after.currencyBalances)['1'], 95);
+});
+
+test('차감 대기 금액은 입찰 가능 금액에서 제외된다', () => {
+  const [item] = normalizeAuctionItems(null);
+  const seed = (wallet: number) => ({ ...fixture(), currencyBalances: { '1': wallet }, auctionItems: [item], auctionBids: {}, auctionBidHistory: {}, auctionAwards: {}, studentEconomy: pendingFor(60) });
+  const payload = { itemId: item.id, amount: item.startPrice };
+  assert.throws(() => apply(seed(item.startPrice + 59), 'student.auction.bid', payload), /INSUFFICIENT_FUNDS/);
+  const after = apply(seed(item.startPrice + 60), 'student.auction.bid', payload);
+  assert.equal(Reflect.get(Object(after.auctionBids), item.id).bidder, 1);
+});

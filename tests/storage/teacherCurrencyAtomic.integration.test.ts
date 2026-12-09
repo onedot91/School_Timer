@@ -155,12 +155,12 @@ test('real PostgreSQL: one-call teacher grants and sets match the general path, 
     const pending = () => JSON.parse(query("select coalesce(value#>'{data,pendingDeductions}','[]') from storage_resources where resource_key='/studentEconomy/14';"))
       .map((item: { amount: number }) => item.amount);
     assert.equal((await call('atomic-set-low-0001', 'teacher.currency.set', { studentNumbers: [14], amount: 2, expectedBalance: 1000 })).status, 200);
-    const queuedResult = await call('legacy-queue-0001', 'teacher.currency.deduct', { studentNumbers: [14], amount: 10, teacherReason: 'fixture', deferIfInsufficient: true });
+    const queuedResult = await call('legacy-queue-0001', 'teacher.currency.deduct', { studentNumbers: [14], tier: 1, teacherReason: 'fixture' });
     assert.equal(queuedResult.status, 200, JSON.stringify(queuedResult.body));
-    assert.deepEqual([balance(14), pending()], [0, [8]]);
+    assert.deepEqual([balance(14), pending()], [0, [48]]);
     const settled = await call('atomic-settle-0001', 'teacher.currency.adjust', { studentNumbers: [14], amount: 5 });
     assert.deepEqual([settled.status, settled.calls.slice(0, 2)], [200, ['storage_teacher_currency', 'storage_prepare_command']]);
-    assert.deepEqual([balance(14), pending()], [0, [3]]);
+    assert.deepEqual([balance(14), pending()], [0, [43]]);
     const settledValue = isStorageRecord(settled.body) && isStorageRecord(settled.body.value) ? settled.body.value : {};
     assert.deepEqual(settledValue.currencyBalances, { 14: 0 });
 
@@ -183,7 +183,7 @@ test('real PostgreSQL: one-call teacher grants and sets match the general path, 
     const overdue = JSON.parse(query("select value->'data' from storage_resources where resource_key='/studentEconomy/13';"));
     assert.equal(overdue.loan, 0);
     assert.equal(overdue.deposit, 0);
-    assert.equal(overdue.pendingDeductions[0].amount, 56);
+    assert.deepEqual(overdue.pendingDeductions.map((item: { amount: number }) => item.amount), [55, 45]);
     await overdueCall('overdue-login-0001');
     await overdueCall('overdue-login-0002');
     assert.equal(query("select count(*) from storage_resources where not deleted and value#>>'{data,senderLabel}'='은행원 돝돝' and value#>>'{data,recipient}'='13';"), '1');

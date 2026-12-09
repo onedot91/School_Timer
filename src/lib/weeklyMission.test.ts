@@ -918,13 +918,13 @@ test('two teacher tabs preserve unseen role deduction, result and letter without
   const settings = normalizeClassroomRoleMissionSettings(merged.classroomRoleMission);
   assert.equal(settings.enabled, false);
   assert.equal(settings.results['2026-09-07']?.['1'], 'penalized');
-  assert.equal(Reflect.get(Object(merged.currencyBalances), '1'), 80);
+  assert.equal(Reflect.get(Object(merged.currencyBalances), '1'), 50);
   assert.equal(Reflect.get(Object(merged.currencyBalances), '2'), 777);
   assert.deepEqual(merged.subjectCatalog, ['새 과목']);
   assert.equal(normalizeStudentLifeState(merged.studentLife).letters.length, 1);
   const repeated = mergeConcurrentCurrencyUpdatesIntoSettings(remote, merged);
   assert.equal(normalizeStudentLifeState(repeated.studentLife).letters.length, 1);
-  assert.equal(Reflect.get(Object(repeated.currencyBalances), '1'), 80);
+  assert.equal(Reflect.get(Object(repeated.currencyBalances), '1'), 50);
 
   const observedDeletion = { ...remote, studentLife: { letters: [] } };
   const deletionSaved = mergeConcurrentCurrencyUpdatesIntoSettings(remote, observedDeletion);

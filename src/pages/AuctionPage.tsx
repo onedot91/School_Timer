@@ -1,7 +1,8 @@
-import { settlePendingTeacherDeductionsInSettings } from '../lib/currency';
 import { appDataMode } from '../lib/dataMode';
 import { getAuctionBidErrorMessage } from '../lib/auctionBidError';
 import { mergeStudentEconomyLife } from '../lib/studentEconomyClient';
+import { getPendingTeacherDeductionAmount } from '../lib/studentEconomy';
+import { applyTeacherPenaltiesInSettings } from '../lib/currency';
 import { confirmStudentAuctionBidDraft, confirmStudentStorageDraft, loadStudentStorageDraft, isRejectedStudentStorageDraft, executeStudentEconomyWithDraft, confirmStudentEconomyDraft, hasUnconfirmedStudentEconomyDraft, executeStudentStorageCommand, loadStudentStorageFormDraft, clearStudentStorageFormDraft, saveStudentStorageFormDraft, rebaseStudentStorageFormDraft, hasUnconfirmedStudentStorageDraft, subscribeStudentStorageDrafts, readyStudentStorageDrafts } from '../lib/studentStorageCommand';
 import { StorageCommandError } from '../lib/storageCommandClient';
 import { captureStorageResponseContext, isStorageResponseContextCurrent, readLatestStorageProjection, readStorageRevisions } from '../lib/storageResponseOrder';
@@ -920,7 +921,8 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
     item: AuctionItem,
     amount: number,
     state: { bids: AuctionBids; history: AuctionBidHistory; awards: AuctionAwards; balance: number } = {
-      bids: auctionBids, history: auctionBidHistory, awards: auctionAwards, balance,
+      bids: auctionBids, history: auctionBidHistory, awards: auctionAwards,
+      balance: balance - getPendingTeacherDeductionAmount(studentEconomy.pendingDeductions),
     },
   ) => checkAuctionBid({
     item,
@@ -2316,13 +2318,23 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
           });
           savedStudentLife = createStudentLetter(savedStudentLife, houseLetter);
         }
-        if (action.type === 'settle_overdue_loan' && result.applied) {
-          const settled = settlePendingTeacherDeductionsInSettings({ currencyBalances: nextBalances,
-            currencyHistory: savedHistory, studentEconomy: savedEconomyStates, studentLife: savedStudentLife }, bankMailCreatedAt, [studentNumber]);
-          nextBalances = normalizeCurrencyBalances(settled.currencyBalances);
-          savedHistory = normalizeCurrencyHistory(settled.currencyHistory);
-          savedEconomyStates = normalizeStudentEconomyStates(settled.studentEconomy);
-          savedStudentLife = normalizeStudentLifeState(settled.studentLife);
+        let penalizedAuction: Pick<typeof snapshot, 'auctionBids' | 'auctionBidHistory'> = snapshot;
+        if (action.type === 'settle_overdue_loan' && result.applied && result.overdueLoan) {
+          // 연체: 원금은 대기에 있고, 벌금은 1단계로 바로 차감한다. 감당 못 하는 입찰은 취소된다.
+          const penalized = applyTeacherPenaltiesInSettings({
+            ...snapshot, currencyBalances: nextBalances, currencyHistory: savedHistory,
+            studentEconomy: savedEconomyStates, studentLife: savedStudentLife,
+          }, {
+            studentNumbers: [studentNumber], tier: result.overdueLoan.penaltyTier, teacherReason: '대출 기한 지남',
+            requestId: `overdue-${requestId}`, createdAt: bankMailCreatedAt, silent: true,
+          });
+          nextBalances = normalizeCurrencyBalances(penalized.currencyBalances);
+          savedHistory = normalizeCurrencyHistory(penalized.currencyHistory);
+          savedEconomyStates = normalizeStudentEconomyStates(penalized.studentEconomy);
+          penalizedAuction = {
+            auctionBids: normalizeAuctionBids(penalized.auctionBids, AUCTION_ITEM_IDS),
+            auctionBidHistory: normalizeAuctionBidHistory(penalized.auctionBidHistory, AUCTION_ITEM_IDS),
+          };
         }
         savedBalances = nextBalances;
         if (!storeStudentPetSnapshot({
@@ -2331,7 +2343,11 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
           currencyHistory: savedHistory,
           studentEconomy: savedEconomyStates,
           studentLife: savedStudentLife,
+          auctionBids: penalizedAuction.auctionBids,
+          auctionBidHistory: penalizedAuction.auctionBidHistory,
         })) { reportSaveFailure('economy', 'storage', studentNumber); return false; }
+        setAuctionBids(penalizedAuction.auctionBids);
+        setAuctionBidHistory(penalizedAuction.auctionBidHistory);
 
       }
 

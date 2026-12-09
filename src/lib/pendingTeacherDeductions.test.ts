@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyTeacherCurrencyDeductionsInSettings, normalizeCurrencyBalances, normalizeCurrencyHistory, settlePendingTeacherDeductionsInSettings } from './currency.js';
-import { getStudentEconomyState, getStudentInvestmentBalance, normalizeStudentEconomyStates, normalizePendingTeacherDeductions } from './studentEconomy.js';
+import { getStudentAvailableBalance, getStudentEconomyState, getStudentInvestmentBalance, normalizeStudentEconomyStates, normalizePendingTeacherDeductions } from './studentEconomy.js';
 import { normalizeStudentLifeState } from './studentLife.js';
 import { applyTeacherStorageCommand } from '../server/teacherStorageCommands.js';
 import { storageCommandScope } from '../server/storageCommandScope.js';
@@ -73,7 +73,7 @@ test('부족한 자산의 차감은 전액 대기로 저장하며 재시도해�
   assert.equal(normalizeCurrencyBalances(after.currencyBalances)['14'], 2);
   assert.equal(state(after).pendingDeductions[0]?.amount, 10);
   assert.deepEqual(after, before);
-  assert.equal(normalizeStudentLifeState(after.studentLife).letters.length, 1);
+  assert.equal(normalizeStudentLifeState(after.studentLife).letters.length, 0);
   assert.deepEqual(after.studentEconomy, before.studentEconomy);
 });
 
@@ -104,7 +104,7 @@ test('충분한 보상 이후 전액 차감하고 대기를 해제하며 재시�
   assert.equal(normalizeCurrencyBalances(after.currencyBalances)['14'], 2);
   assert.equal(state(after).pendingDeductions.length, 0);
   assert.equal(normalizeCurrencyHistory(after.currencyHistory)['14'][0]?.delta, -10);
-  assert.equal(normalizeStudentLifeState(after.studentLife).letters.length, 2);
+  assert.equal(normalizeStudentLifeState(after.studentLife).letters.length, 0);
   assert.deepEqual(settlePendingTeacherDeductionsInSettings(after, createdAt), after);
 });
 
@@ -142,7 +142,7 @@ test('자동 차감은 다른 학생의 비정규화 원본과 미지의 필드�
   assert.deepEqual(Reflect.get(after.currencyHistory, '3'), [{ id: 'opaque-history' }]);
 });
 
-test('로컬 mock 저장에도 차감 기록·경제 상태·편지가 함께 반영된다', () => {
+test('로컬 mock 저장은 대기 차감을 정산하지 않고 그대로 보존한다', () => {
   const before = queue();
   const values = new Map<string, string>();
   const snapshot = { studentPets: {}, currencyBalances: normalizeCurrencyBalances({ '14': 12 }), currencyHistory: normalizeCurrencyHistory(before.currencyHistory),
@@ -153,22 +153,22 @@ test('로컬 mock 저장에도 차감 기록·경제 상태·편지가 함께 �
   assert.equal(saved, true);
   const persisted: unknown = JSON.parse(values.get(STUDENT_PET_STORAGE_KEY) ?? '{}');
   assert.ok(persisted && typeof persisted === 'object');
-  assert.equal(normalizeCurrencyBalances(Reflect.get(persisted, 'currencyBalances'))['14'], 2);
-  assert.equal(normalizeStudentLifeState(Reflect.get(persisted, 'studentLife')).letters.length, 2);
-  assert.equal(getStudentEconomyState(normalizeStudentEconomyStates(Reflect.get(persisted, 'studentEconomy')), 14).pendingDeductions.length, 0);
+  assert.equal(normalizeCurrencyBalances(Reflect.get(persisted, 'currencyBalances'))['14'], 12);
+  assert.equal(normalizeStudentLifeState(Reflect.get(persisted, 'studentLife')).letters.length, 0);
+  assert.equal(getStudentEconomyState(normalizeStudentEconomyStates(Reflect.get(persisted, 'studentEconomy')), 14).pendingDeductions.length, 1);
 });
 
 test('학생 범위의 교사 차감 명령은 다른 학생의 원본 기록을 쓰지 않는다', () => {
   const action = 'teacher.currency.deduct';
-  const payload = { studentNumbers: [14], amount: 10, teacherReason: 'fixture', deferIfInsufficient: true };
+  const payload = { studentNumbers: [14], tier: 1, teacherReason: 'fixture' };
   const scope = storageCommandScope(action, payload, { role: 'teacher', expiresAt: 0 });
   const encoded = splitStorageState({ currencyBalances: { '14': 2 }, currencyHistory: { '14': [] }, studentEconomy: {}, studentLife: { letters: [] } });
   const snapshot = parseScopedStorageSnapshot({ ...encoded, kind: 'scoped', scope, deletedKeys: [], orderingBounds: {}, revisions: {}, updated_at: createdAt });
   const result = applyTeacherStorageCommand(snapshot.value, action, payload, { requestId: 'scoped-fixture', createdAt });
   assert.ok(result);
   const args = buildScopedStorageMutation({ snapshot, value: result.value, actorKey: 'teacher:0', requestId: 'scoped-fixture', action, payload, result: result.result });
-  assert.deepEqual(args.p_wallets, []);
-  assert.deepEqual(args.p_ledger, []);
+  assert.deepEqual(args.p_wallets, [{ student_number: 14, balance: 0 }]);
+  assert.ok(Array.isArray(args.p_ledger) && args.p_ledger.every(row => Reflect.get(row, 'student_number') === 14));
   assert.ok(Array.isArray(args.p_resources));
   assert.ok(args.p_resources.every(row => row.owner_number === 14 || row.owner_number === null));
 });
@@ -212,4 +212,27 @@ test('화폐 조정은 즉시 차감과 대기·자동 차감에서 편지를 �
   assert.equal(normalizeCurrencyBalances(settled.currencyBalances)['14'], 2);
   assert.equal(state(settled).pendingDeductions.length, 0);
   assert.deepEqual(settled.studentLife, existing);
+});
+
+test('새 필드가 없는 기존 대기 항목도 그대로 정규화된다', () => {
+  const items = normalizePendingTeacherDeductions([{ id: 'old-1', settlementRequestId: 'pending-abc', amount: 7, teacherReason: '예전', createdAt }]);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].settleAt, undefined);
+  assert.equal(items[0].penaltyTier, undefined);
+});
+
+test('settleAt·penaltyTier는 유효할 때만 보존된다', () => {
+  const base = { id: 'p-1', settlementRequestId: 'pending-abc', amount: 7, teacherReason: '사유', createdAt };
+  const [kept] = normalizePendingTeacherDeductions([{ ...base, settleAt: 'weekly', penaltyTier: 2 }]);
+  assert.equal(kept.settleAt, 'weekly');
+  assert.equal(kept.penaltyTier, 2);
+  const [dropped] = normalizePendingTeacherDeductions([{ ...base, settleAt: 'soon', penaltyTier: 9 }]);
+  assert.equal(dropped.settleAt, undefined);
+  assert.equal(dropped.penaltyTier, undefined);
+});
+
+test('사용 가능 잔액 = 지갑 - 입찰 예약 - 대기 차감 (음수는 0)', () => {
+  const pendingDeductions = [{ id: 'p-1', settlementRequestId: 'pending-abc', amount: 30, teacherReason: '사유', createdAt }];
+  assert.equal(getStudentAvailableBalance(100, { pendingDeductions }, 20), 50);
+  assert.equal(getStudentAvailableBalance(40, { pendingDeductions }, 20), 0);
 });

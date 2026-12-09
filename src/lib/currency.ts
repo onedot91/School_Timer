@@ -1,7 +1,10 @@
+import { calculatePenaltyAmount, getStudentTotalAssets, type PenaltyTier } from './penalty.js';
+import { cancelUnaffordableAuctionBidsInSettings } from './auctionPenaltyCancel.js';
 import {
   applyStudentEconomyTax,
   applyTeacherCurrencyDeduction,
   getKoreanDateKey,
+  getPendingTeacherDeductionAmount,
   getStudentEconomyState,
   getStudentInvestmentBalance,
   normalizeStudentEconomyStates,
@@ -473,12 +476,14 @@ export const applyTeacherCurrencyDeductionInSettings = (
     teacherReason,
     requestId,
     createdAt = new Date().toISOString(),
+    silent = false,
   }: {
     studentNumber: number;
     amount: number;
     teacherReason: string;
     requestId: string;
     createdAt?: string;
+    silent?: boolean;
   },
 ) => {
   if (!CURRENCY_STUDENT_NUMBERS.includes(studentNumber)) throw new Error('INVALID_STUDENT_NUMBER');
@@ -527,7 +532,7 @@ export const applyTeacherCurrencyDeductionInSettings = (
     ...history,
     [studentKey]: [historyEntry, ...(history[studentKey] ?? [])],
   });
-  const nextLife = normalizedReason === '화폐 조정' ? current.studentLife : createTeacherCurrencyDeductionLetter(current.studentLife, {
+  const nextLife = silent || normalizedReason === '화폐 조정' ? current.studentLife : createTeacherCurrencyDeductionLetter(current.studentLife, {
     studentNumber, amount, teacherReason: normalizedReason, requestId, createdAt,
     depositDeduction: deduction.depositDeduction,
     investmentDeduction: deduction.investmentDeduction,
@@ -606,7 +611,7 @@ export const applyTeacherCurrencyIncreaseInSettings = (
 
 export const queueTeacherCurrencyDeductionInSettings = (
   value: Record<string, unknown>,
-  { studentNumber, amount, teacherReason, requestId, createdAt = new Date().toISOString() }: Parameters<typeof applyTeacherCurrencyDeductionInSettings>[1],
+  { studentNumber, amount, teacherReason, requestId, createdAt = new Date().toISOString(), penaltyTier }: Parameters<typeof applyTeacherCurrencyDeductionInSettings>[1] & { penaltyTier?: PenaltyTier },
 ): Record<string, unknown> => {
   if (!CURRENCY_STUDENT_NUMBERS.includes(studentNumber) || !Number.isInteger(amount) || amount < 1 || amount > CURRENCY_BALANCE_MAX
     || !/^[a-zA-Z0-9_-]{1,200}$/.test(requestId) || !Number.isFinite(Date.parse(createdAt))) throw new Error('INVALID_TEACHER_DEDUCTION');
@@ -620,15 +625,40 @@ export const queueTeacherCurrencyDeductionInSettings = (
   return {
     ...value,
     studentEconomy: { ...rawEconomy, [String(studentNumber)]: { ...state,
-      pendingDeductions: [...state.pendingDeductions, { id: requestId, settlementRequestId, amount, teacherReason: reason, createdAt }],
+      pendingDeductions: [...state.pendingDeductions, {
+        id: requestId, settlementRequestId, amount, teacherReason: reason, createdAt, settleAt: 'weekly' as const,
+        ...(penaltyTier ? { penaltyTier } : {}),
+      }],
       processedRequestIds: [...state.processedRequestIds, requestId].slice(-24),
     } },
-    studentLife: reason === '화폐 조정' ? value.studentLife : createStudentLetter(normalizeStudentLifeState(value.studentLife), {
-      id: `teacher-pending-letter-${settlementRequestId}`, recipient: studentNumber, senderLabel: '선생님', senderStudentNumber: null,
-      title: '고마 차감 대기', content: `${amount}고마 차감 대기\n\n차감 사유\n: ${reason}\n\n보유 고마·예금·증권사 투자금에서 가능한 만큼 자동으로 차감돼요.`, createdAt,
-    }),
   };
 };
+
+// 벌금: 금액은 지금의 총재산으로 고정하고, 가능한 만큼 즉시 차감, 나머지는 주급 정산 대기로 남긴다.
+export const applyTeacherPenaltiesInSettings = (
+  value: Record<string, unknown>,
+  { studentNumbers, tier, teacherReason, requestId, createdAt = new Date().toISOString(), silent = false }: {
+    studentNumbers: readonly number[]; tier: PenaltyTier; teacherReason: string; requestId: string; createdAt?: string; silent?: boolean;
+  },
+): Record<string, unknown> => studentNumbers.reduce<Record<string, unknown>>((next, studentNumber) => {
+  const studentRequestId = `${requestId}-${studentNumber}`;
+  const nowId = `${studentRequestId}-now`;
+  const laterId = `${studentRequestId}-later`;
+  const state = getStudentEconomyState(normalizeStudentEconomyStates(next.studentEconomy), studentNumber);
+  if (state.processedRequestIds.includes(nowId) || state.processedRequestIds.includes(laterId)) return next;
+  const wallet = normalizeCurrencyBalances(next.currencyBalances)[String(studentNumber)] ?? DEFAULT_CURRENCY_BALANCE;
+  const totalAssets = getStudentTotalAssets(wallet, state);
+  const amount = calculatePenaltyAmount(totalAssets, tier);
+  const immediate = Math.min(amount, totalAssets);
+  let result = next;
+  if (immediate > 0) {
+    result = applyTeacherCurrencyDeductionInSettings(result, { studentNumber, amount: immediate, teacherReason, requestId: nowId, createdAt, silent }).value;
+  }
+  if (amount > immediate) {
+    result = queueTeacherCurrencyDeductionInSettings(result, { studentNumber, amount: amount - immediate, teacherReason, requestId: laterId, createdAt, penaltyTier: tier });
+  }
+  return cancelUnaffordableAuctionBidsInSettings(result, studentNumber);
+}, value);
 
 export const settlePendingTeacherDeductionsInSettings = (value: Record<string, unknown>, createdAt = new Date().toISOString(), studentNumbers: readonly number[] = CURRENCY_STUDENT_NUMBERS): Record<string, unknown> => {
   const record = (input: unknown): Record<string, unknown> => input && typeof input === 'object' && !Array.isArray(input) ? Object.fromEntries(Object.entries(input)) : {};
@@ -642,7 +672,7 @@ export const settlePendingTeacherDeductionsInSettings = (value: Record<string, u
       const amount = Math.min(pending.amount, wallet + current.deposit + getStudentInvestmentBalance(current));
       if (amount <= 0) break;
       const result = applyTeacherCurrencyDeductionInSettings(next, { studentNumber, amount, teacherReason: pending.teacherReason,
-        requestId: `${pending.settlementRequestId}-${pending.amount}`, createdAt });
+        requestId: `${pending.settlementRequestId}-${pending.amount}`, createdAt, silent: true });
       const economies = normalizeStudentEconomyStates(result.value.studentEconomy);
       const settled = getStudentEconomyState(economies, studentNumber);
       const key = String(studentNumber);
@@ -1051,7 +1081,8 @@ export const finalizeAuctionAwardInSettings = (
   }
 
   const studentKey = String(award.winner);
-  if (balances[studentKey] < award.amount) {
+  const winnerState = getStudentEconomyState(normalizeStudentEconomyStates(current.studentEconomy), award.winner);
+  if (balances[studentKey] - getPendingTeacherDeductionAmount(winnerState.pendingDeductions) < award.amount) {
     throw new AuctionAwardError('INSUFFICIENT_CURRENCY_FOR_AUCTION_AWARD');
   }
 
@@ -1197,16 +1228,15 @@ export const createWeeklyCurrencyCycle = (
     'tax',
     taxCreatedAt,
   );
+  const settled = settlePendingTeacherDeductionsInSettings({
+    currencyBalances: balances,
+    currencyHistory: appendChanges(historyAfterTax, taxResult.balances, balances, 'allowance', allowanceCreatedAt),
+    studentEconomy: taxResult.economy,
+  }, allowanceCreatedAt);
   return {
-    balances,
-    economy: taxResult.economy,
-    history: appendChanges(
-      historyAfterTax,
-      taxResult.balances,
-      balances,
-      'allowance',
-      allowanceCreatedAt,
-    ),
+    balances: normalizeCurrencyBalances(settled.currencyBalances),
+    economy: normalizeStudentEconomyStates(settled.studentEconomy),
+    history: normalizeCurrencyHistory(settled.currencyHistory),
   };
 };
 
