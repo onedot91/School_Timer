@@ -271,10 +271,10 @@ test('역할 차감의 잔액·결과·우편은 저장 실패와 재진입에�
     assert.equal(loadStoredClassroomRoleMissionSettings().results['2026-09-07']['3'], 'penalized');
     assert.equal(applyAndStore('retry-after-reload'), true);
     const reloaded = loadStoredStudentPetSnapshot();
-    assert.equal(reloaded.currencyBalances['3'], 80);
+    assert.equal(reloaded.currencyBalances['3'], 50);
     assert.equal(reloaded.currencyBalances['4'], 333);
     assert.equal(reloaded.studentLife.letters.length, 1);
-    assert.equal(reloaded.currencyHistory['3'].length, 1);
+    assert.equal(reloaded.currencyHistory['3'].length, 2);
     assert.equal(storeClassroomRoleMissionSettings({ ...loadStoredClassroomRoleMissionSettings(), enabled: false }), true);
     assert.equal(loadStoredClassroomRoleMissionSettings().enabled, false);
     assert.equal(storeStudentPetSnapshot({ ...initial, currencyBalances: reloaded.currencyBalances, currencyHistory: reloaded.currencyHistory, studentLife: reloaded.studentLife }), true);

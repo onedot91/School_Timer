@@ -1,8 +1,9 @@
 import {
-  CURRENCY_STUDENT_NUMBERS, DEFAULT_CURRENCY_BALANCE, appendCurrencyHistoryEntry,
+  CURRENCY_STUDENT_NUMBERS, DEFAULT_CURRENCY_BALANCE, appendCurrencyHistoryEntry, applyTeacherPenaltiesInSettings,
   clampCurrencyBalance, createTeacherCurrencyDeductionLetter, normalizeCurrencyBalances,
   normalizeCurrencyHistory,
 } from './currency.js';
+import { getStudentEconomyState, getStudentInvestmentBalance, normalizeStudentEconomyStates } from './studentEconomy.js';
 import { normalizeStudentLifeState } from './studentLife.js';
 import { STUDENT_PET_STORAGE_KEY } from './studentPet.js';
 
@@ -251,6 +252,34 @@ export const getWithdrawnClassroomRoleLetterIds = (
     : [];
 };
 
+const ROLE_PENALTY_REASON = '1인1역 제대로 하지 않음';
+
+// 마지막으로 매긴 역할 벌금 중 아직 환급하지 않은 것: 즉시 차감된 전체 금액(지갑+예금+투자)을 돌려받는다.
+const findRolePenaltyRefund = (
+  history: ReturnType<typeof normalizeCurrencyHistory>, studentKey: string, dateKey: string,
+) => {
+  const pattern = new RegExp(`^currency-economy-role-${dateKey}-.+-${studentKey}-now-${studentKey}$`);
+  const entries = history[studentKey] ?? [];
+  const refunded = new Set(entries.map((entry) => entry.id));
+  const open = entries.filter((entry) => entry.reason === 'teacher_deduction' && pattern.test(entry.id) && !refunded.has(`${entry.id}-refund`));
+  const latest = open.reduce<(typeof open)[number] | null>((best, entry) => (
+    best === null || (Date.parse(entry.createdAt) || 0) >= (Date.parse(best.createdAt) || 0) ? entry : best
+  ), null);
+  return latest ? { entryId: latest.id, amount: -latest.delta + (latest.ownAccountAmount ?? 0) } : null;
+};
+
+const removeRolePenaltyPending = (value: Record<string, unknown>, studentNumber: number, dateKey: string) => {
+  const studentKey = String(studentNumber);
+  const pattern = new RegExp(`^role-${dateKey}-.+-${studentKey}-later$`);
+  const rawEconomies = isRecord(value.studentEconomy) ? value.studentEconomy : {};
+  const state = getStudentEconomyState(normalizeStudentEconomyStates(rawEconomies), studentNumber);
+  const pending = state.pendingDeductions.filter((item) => !pattern.test(item.id));
+  if (pending.length === state.pendingDeductions.length) return value;
+  return { ...value, studentEconomy: { ...rawEconomies, [studentKey]: {
+    ...(isRecord(rawEconomies[studentKey]) ? rawEconomies[studentKey] : {}), ...state, pendingDeductions: pending,
+  } } };
+};
+
 export const applyClassroomRoleMissionResultInSettings = (
   value: unknown,
   { studentNumber, nextResult, dateKey, requestId, createdAt }: {
@@ -271,25 +300,59 @@ export const applyClassroomRoleMissionResultInSettings = (
   if (previousResult === nextResult || history[studentKey]?.some((entry) => entry.id === historyId)) return current;
   const balances = normalizeCurrencyBalances(current.currencyBalances);
   const before = balances[studentKey] ?? DEFAULT_CURRENCY_BALANCE;
-  const after = clampCurrencyBalance(before + getClassroomRoleMissionBalanceDelta(previousResult, nextResult));
-  const nextHistory = appendCurrencyHistoryEntry(history, {
-    id: historyId, studentNumber, before, after, reason: 'classroom_role', createdAt,
+  const refund = previousResult === 'penalized' ? findRolePenaltyRefund(history, studentKey, dateKey) : null;
+  const afterRefund = clampCurrencyBalance(before + (refund?.amount ?? 0));
+  const rewardDelta = (nextResult === 'rewarded' ? CLASSROOM_ROLE_MISSION_REWARD : 0)
+    - (previousResult === 'rewarded' ? CLASSROOM_ROLE_MISSION_REWARD : 0);
+  const after = clampCurrencyBalance(afterRefund + rewardDelta);
+  let nextHistory = history;
+  if (refund) {
+    nextHistory = appendCurrencyHistoryEntry(nextHistory, {
+      id: `${refund.entryId}-refund`, studentNumber, before, after: afterRefund, reason: 'classroom_role', createdAt,
+    });
+  }
+  nextHistory = appendCurrencyHistoryEntry(nextHistory, {
+    id: historyId, studentNumber, before: afterRefund, after, reason: 'classroom_role', createdAt,
   });
-  return {
+  let next: Record<string, unknown> = {
     ...current,
     currencyBalances: { ...(isRecord(current.currencyBalances) ? current.currencyBalances : {}), [studentKey]: after },
     currencyHistory: { ...(isRecord(current.currencyHistory) ? current.currencyHistory : {}), [studentKey]: nextHistory[studentKey] },
     classroomRoleMission: setClassroomRoleMissionResult(settings, studentNumber, nextResult, dateKey),
-    ...(nextResult === 'penalized' && before > after ? {
-      studentLife: createTeacherCurrencyDeductionLetter(current.studentLife, {
-        studentNumber, amount: Math.min(CLASSROOM_ROLE_MISSION_REWARD, before - after), teacherReason: '1인1역 제대로 하지 않음',
-        requestId: `classroom-role-${dateKey}-${studentNumber}`, createdAt,
-      }),
-    } : {}),
     ...(previousResult === 'penalized' && nextResult !== 'penalized' ? {
       studentLife: withdrawClassroomRoleDeductionLetter(current.studentLife, dateKey, studentNumber),
     } : {}),
   };
+  if (previousResult === 'penalized') next = removeRolePenaltyPending(next, studentNumber, dateKey);
+  if (nextResult === 'penalized') {
+    const stateBefore = getStudentEconomyState(normalizeStudentEconomyStates(next.studentEconomy), studentNumber);
+    const penalized = applyTeacherPenaltiesInSettings(next, {
+      studentNumbers: [studentNumber], tier: 1, teacherReason: ROLE_PENALTY_REASON,
+      requestId: `role-${dateKey}-${requestId}`, createdAt, silent: true,
+    });
+    const stateAfter = getStudentEconomyState(normalizeStudentEconomyStates(penalized.studentEconomy), studentNumber);
+    const walletDeduction = after - (normalizeCurrencyBalances(penalized.currencyBalances)[studentKey] ?? after);
+    const depositDeduction = stateBefore.deposit - stateAfter.deposit;
+    const investmentDeduction = getStudentInvestmentBalance(stateBefore) - getStudentInvestmentBalance(stateAfter);
+    const amount = walletDeduction + depositDeduction + investmentDeduction;
+    // 엔진은 모든 학생을 정규화하므로, 다른 학생의 원본 기록은 그대로 두고 이 학생 항목만 가져온다.
+    const ownEntry = (key: 'currencyBalances' | 'currencyHistory' | 'studentEconomy') => ({
+      ...(isRecord(next[key]) ? next[key] : {}),
+      [studentKey]: isRecord(penalized[key]) ? penalized[key][studentKey] : undefined,
+    });
+    const scoped: Record<string, unknown> = {
+      ...penalized, currencyBalances: ownEntry('currencyBalances'),
+      currencyHistory: ownEntry('currencyHistory'), studentEconomy: ownEntry('studentEconomy'),
+    };
+    next = amount > 0 ? {
+      ...scoped,
+      studentLife: createTeacherCurrencyDeductionLetter(scoped.studentLife, {
+        studentNumber, amount, teacherReason: ROLE_PENALTY_REASON, depositDeduction, investmentDeduction,
+        requestId: `classroom-role-${dateKey}-${studentNumber}`, createdAt,
+      }),
+    } : scoped;
+  }
+  return next;
 };
 
 export const loadStoredClassroomRoleMissionSettings = () => {

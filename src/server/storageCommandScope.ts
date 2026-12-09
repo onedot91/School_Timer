@@ -101,6 +101,9 @@ export const storageCommandScope = (action: string, payload: unknown, session: D
       auction.forEach(name => field(name));
     } else if (action === 'teacher.role.result') {
       field('classroomRoleMission'); money(target); target.forEach(number => mail(number));
+      // 벌금 대기와 입찰 취소를 쓰므로 학생 경제 상태와 경매 항목도 읽고 쓴다.
+      add({ path: '/studentEconomy', students: target.length ? target : allStudents });
+      auction.forEach(name => field(name));
     } else if (action === 'teacher.auction.finalize' || action === 'teacher.auction.remove') {
       auction.forEach(name => field(name));
       // An auction can refund the persisted winner, not an owner supplied by the browser.

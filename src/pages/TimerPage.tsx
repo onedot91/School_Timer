@@ -7850,7 +7850,10 @@ export default function TimerPage() {
           classroomRoleMission: normalizeClassroomRoleMissionSettings(savedValue.classroomRoleMission),
           currencyBalances: normalizeCurrencyBalances(savedValue.currencyBalances),
           currencyHistory: normalizeCurrencyHistory(savedValue.currencyHistory),
+          studentEconomy: normalizeStudentEconomyStates(savedValue.studentEconomy),
           studentLife: normalizeCurrentStudentLifeState(savedValue.studentLife),
+          auctionBids: normalizeAuctionBids(savedValue.auctionBids, AUCTION_ITEM_IDS),
+          auctionBidHistory: normalizeAuctionBidHistory(savedValue.auctionBidHistory, AUCTION_ITEM_IDS),
         });
         if (!stored) {
           reportSaveFailure('settings', 'storage');
@@ -7869,6 +7872,10 @@ export default function TimerPage() {
         normalizeCurrencyHistory(savedValue.currencyHistory),
       );
       setStudentLife(normalizeCurrentStudentLifeState(savedValue.studentLife));
+      const savedEconomy = normalizeStudentEconomyStates(savedValue.studentEconomy)[String(studentNumber)];
+      if (savedEconomy) setStudentEconomyStates((previous) => ({ ...previous, [String(studentNumber)]: savedEconomy }));
+      if (savedValue.auctionBids !== undefined) setAuctionBids(normalizeAuctionBids(savedValue.auctionBids, AUCTION_ITEM_IDS));
+      if (savedValue.auctionBidHistory !== undefined) setAuctionBidHistory(normalizeAuctionBidHistory(savedValue.auctionBidHistory, AUCTION_ITEM_IDS));
       setClassroomRoleMission(normalizeClassroomRoleMissionSettings(savedValue.classroomRoleMission));
     } catch {
       setClassroomRoleError('저장하지 못했어요. 다시 시도해 주세요.');

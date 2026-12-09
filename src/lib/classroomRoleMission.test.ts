@@ -1,3 +1,4 @@
+import { normalizeStudentEconomyStates } from './studentEconomy.js';
 import { CURRENCY_BALANCE_MAX, normalizeCurrencyHistory } from './currency.js';
 import { normalizeStudentLifeState } from './studentLife.js';
 import assert from 'node:assert/strict';
@@ -123,7 +124,7 @@ test('역할 차감과 결과, 기록, 기존 양식 우편을 함께 만들고 
   };
   const command = { studentNumber: 1, nextResult: 'penalized' as const, dateKey: '2026-09-07', requestId: 'first', createdAt: '2026-09-07T01:00:00.000Z' };
   const saved = applyClassroomRoleMissionResultInSettings(initial, command);
-  assert.deepEqual(saved.currencyBalances, { '1': 80, '2': 777 });
+  assert.deepEqual(saved.currencyBalances, { '1': 50, '2': 777 });
   assert.deepEqual(saved.otherDomain, initial.otherDomain);
   assert.deepEqual(Reflect.get(Object(saved.currencyHistory), '2'), initial.currencyHistory['2']);
   assert.equal(normalizeClassroomRoleMissionSettings(saved.classroomRoleMission).results['2026-09-07']?.['1'], 'penalized');
@@ -131,25 +132,25 @@ test('역할 차감과 결과, 기록, 기존 양식 우편을 함께 만들고 
   assert.equal(letters.length, 1);
   assert.equal(letters[0].recipient, 1);
   assert.equal(letters[0].title, '고마 차감 안내');
-  assert.equal(letters[0].content, '선생님이 20고마를 차감했어요.\n\n차감 사유\n: 1인1역 제대로 하지 않음');
+  assert.equal(letters[0].content, '선생님이 50고마를 차감했어요.\n\n차감 사유\n: 1인1역 제대로 하지 않음');
   assert.deepEqual(applyClassroomRoleMissionResultInSettings(saved, command), saved);
   const cancelled = applyClassroomRoleMissionResultInSettings(saved, { ...command, nextResult: undefined, requestId: 'cancel' });
   assert.equal(Reflect.get(Object(cancelled.currencyBalances), '1'), 100);
   const penalizedAgain = applyClassroomRoleMissionResultInSettings(cancelled, { ...command, requestId: 'again' });
-  assert.equal(Reflect.get(Object(penalizedAgain.currencyBalances), '1'), 80);
+  assert.equal(Reflect.get(Object(penalizedAgain.currencyBalances), '1'), 50);
   assert.equal(normalizeStudentLifeState(penalizedAgain.studentLife).letters.length, 1);
   assert.deepEqual(applyClassroomRoleMissionResultInSettings(penalizedAgain, { ...command, dateKey: '2026-09-12', requestId: 'weekend' }), penalizedAgain);
 });
 
-test('지급 취소는 차감 우편을 보내지 않으며 지급에서 미수행으로 바꾸면 차감분 20고마만 안내한다', () => {
+test('지급 취소는 차감 우편을 보내지 않으며 지급에서 미수행으로 바꾸면 벌금만 안내한다', () => {
   const initial = { classroomRoleMission: { anchorDateKey: '2026-09-07', anchorStartStudentNumber: 1 }, currencyBalances: { '1': 100 } };
   const command = { studentNumber: 1, dateKey: '2026-09-07', requestId: 'reward', createdAt: '2026-09-07T01:00:00.000Z' };
   const rewarded = applyClassroomRoleMissionResultInSettings(initial, { ...command, nextResult: 'rewarded' });
   const cancelled = applyClassroomRoleMissionResultInSettings(rewarded, { ...command, requestId: 'cancel', nextResult: undefined });
   assert.equal(normalizeStudentLifeState(cancelled.studentLife).letters.length, 0);
   const penalized = applyClassroomRoleMissionResultInSettings(rewarded, { ...command, requestId: 'penalty', nextResult: 'penalized' });
-  assert.equal(Reflect.get(Object(penalized.currencyBalances), '1'), 80);
-  assert.match(normalizeStudentLifeState(penalized.studentLife).letters[0].content, /^선생님이 20고마를 차감했어요\./);
+  assert.equal(Reflect.get(Object(penalized.currencyBalances), '1'), 50);
+  assert.match(normalizeStudentLifeState(penalized.studentLife).letters[0].content, /^선생님이 50고마를 차감했어요\./);
 });
 
 
@@ -198,4 +199,40 @@ test('잔액 상하한에서도 역할 수행 결과의 멱등성 기록은 남�
     assert.equal(normalizeStudentLifeState(saved.studentLife).letters.length, 0);
     assert.deepEqual(applyClassroomRoleMissionResultInSettings(saved, command), saved);
   }
+});
+
+
+test('역할 미이행은 1단계 벌금(총재산 1/4)이고 취소하면 차감분을 되돌려 준다', () => {
+  const initial = { classroomRoleMission: { anchorDateKey: '2026-09-07', anchorStartStudentNumber: 1 }, currencyBalances: { '1': 300 }, currencyHistory: { '1': [] }, studentLife: { letters: [] } };
+  const command = { studentNumber: 1, dateKey: '2026-09-07', createdAt: '2026-09-07T01:00:00.000Z' };
+  const penalized = applyClassroomRoleMissionResultInSettings(initial, { ...command, nextResult: 'penalized', requestId: 'p1' });
+  assert.equal(Reflect.get(Object(penalized.currencyBalances), '1'), 225);
+  const cancelled = applyClassroomRoleMissionResultInSettings(penalized, { ...command, nextResult: undefined, requestId: 'c1' });
+  assert.equal(Reflect.get(Object(cancelled.currencyBalances), '1'), 300);
+  const again = applyClassroomRoleMissionResultInSettings(cancelled, { ...command, nextResult: 'penalized', requestId: 'p2' });
+  assert.equal(Reflect.get(Object(again.currencyBalances), '1'), 225);
+  const cancelledAgain = applyClassroomRoleMissionResultInSettings(again, { ...command, nextResult: undefined, requestId: 'c2' });
+  assert.equal(Reflect.get(Object(cancelledAgain.currencyBalances), '1'), 300);
+});
+
+test('벌금이 모자라면 즉시분만 차감하고 취소하면 즉시분 환급과 대기 삭제를 함께 한다', () => {
+  const initial = { classroomRoleMission: { anchorDateKey: '2026-09-07', anchorStartStudentNumber: 1 }, currencyBalances: { '1': 10 }, currencyHistory: { '1': [] }, studentLife: { letters: [] } };
+  const command = { studentNumber: 1, dateKey: '2026-09-07', createdAt: '2026-09-07T01:00:00.000Z' };
+  const penalized = applyClassroomRoleMissionResultInSettings(initial, { ...command, nextResult: 'penalized', requestId: 'p1' });
+  assert.equal(Reflect.get(Object(penalized.currencyBalances), '1'), 0);
+  const pending = normalizeStudentEconomyStates(penalized.studentEconomy)['1']?.pendingDeductions ?? [];
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].amount, 40);
+  const cancelled = applyClassroomRoleMissionResultInSettings(penalized, { ...command, nextResult: undefined, requestId: 'c1' });
+  assert.equal(Reflect.get(Object(cancelled.currencyBalances), '1'), 10);
+  assert.equal((normalizeStudentEconomyStates(cancelled.studentEconomy)['1']?.pendingDeductions ?? []).length, 0);
+});
+
+test('지급에서 미이행으로 바꾸면 지급분 20을 되돌리고 벌금을 매긴다', () => {
+  const initial = { classroomRoleMission: { anchorDateKey: '2026-09-07', anchorStartStudentNumber: 1 }, currencyBalances: { '1': 300 }, currencyHistory: { '1': [] } };
+  const command = { studentNumber: 1, dateKey: '2026-09-07', createdAt: '2026-09-07T01:00:00.000Z' };
+  const rewarded = applyClassroomRoleMissionResultInSettings(initial, { ...command, nextResult: 'rewarded', requestId: 'r1' });
+  assert.equal(Reflect.get(Object(rewarded.currencyBalances), '1'), 320);
+  const penalized = applyClassroomRoleMissionResultInSettings(rewarded, { ...command, nextResult: 'penalized', requestId: 'p1' });
+  assert.equal(Reflect.get(Object(penalized.currencyBalances), '1'), 225);
 });

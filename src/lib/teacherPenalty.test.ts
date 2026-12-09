@@ -183,3 +183,9 @@ test('교사 차감 명령의 범위에는 경매 입찰 취소를 위한 경매
   const paths = JSON.stringify(scope);
   assert.ok(paths.includes('auctionBids') && paths.includes('auctionBidHistory'));
 });
+
+test('역할 결과 명령의 범위에는 학생 경제 상태와 경매 항목이 포함된다', () => {
+  const scope = storageCommandScope('teacher.role.result', { studentNumber: 3, nextResult: 'penalized', dateKey: '2026-09-07' }, { role: 'teacher', expiresAt: 0 });
+  const paths = JSON.stringify(scope);
+  assert.ok(paths.includes('studentEconomy') && paths.includes('auctionBids'));
+});
