@@ -75,6 +75,13 @@ begin
     perform public.donate_to_class_goal_v2(3,5,'reserved',2,v_letter||'{"id":"reserved"}');
     raise exception 'RESERVED_MONEY_SPENT';
   exception when others then if sqlerrm<>'INSUFFICIENT_AVAILABLE_CURRENCY' then raise; end if; end;
+  delete from public.storage_resources where resource_key='/auctionBids/item';
+  insert into public.storage_resources(resource_key,category,owner_number,value)
+    values('/studentEconomy/3','studentEconomy',3,'{"kind":"value","parentKey":"/studentEconomy","member":"3","data":{"pendingDeductions":[{"id":"p","amount":90,"teacherReason":"fixture","createdAt":"2026-01-01T00:00:00.000Z"}]}}');
+  begin
+    perform public.donate_to_class_goal_v2(3,5,'pending',2,v_letter||'{"id":"pending"}');
+    raise exception 'PENDING_PENALTY_MONEY_SPENT';
+  exception when others then if sqlerrm<>'INSUFFICIENT_AVAILABLE_CURRENCY' then raise; end if; end;
   select balance into v_balance from public.wallet_accounts where student_number=3;
   if v_balance<>94 then raise exception 'REJECTED_DONATION_CHANGED_WALLET'; end if;
   if exists(select 1 from public.class_donation_requests where request_id='reserved') then raise exception 'REJECTED_DONATION_RECEIPT'; end if;

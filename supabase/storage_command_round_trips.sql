@@ -84,7 +84,7 @@ declare
   account public.wallet_accounts%rowtype; receipt public.storage_receipts%rowtype;
   bid jsonb; award jsonb; scope jsonb; changes jsonb:='[]'; expected jsonb;
   k text; key_value text; parent text; category_value text; member text;
-  history_path text; bid_path text; position_value double precision; reserved numeric;
+  history_path text; bid_path text; position_value double precision; reserved numeric; pending integer;
   entry jsonb; value_row jsonb; result jsonb; created_at_value text:=p_command->>'createdAt';
 begin
   perform public.storage_require_writable();
@@ -147,7 +147,13 @@ begin
     where ids.id<>item_id and public.storage_auction_student(b.value#>'{data,bidder}')=student
     and not (public.storage_auction_student(a.value#>'{data,winner}') is not null
       and public.storage_auction_amount(a.value#>'{data,amount}')>0);
-  if amount>account.balance-reserved then return jsonb_build_object('rejected','INSUFFICIENT_FUNDS'); end if;
+  -- Queued teacher penalties are unavoidable, so they are not spendable on bids.
+  select coalesce(sum(case when item->>'amount' ~ '^\d+$' then (item->>'amount')::integer else 0 end),0) into pending
+    from public.storage_resources e
+    cross join lateral jsonb_array_elements(case when jsonb_typeof(e.value#>'{data,pendingDeductions}')='array'
+      then e.value#>'{data,pendingDeductions}' else '[]'::jsonb end) item
+    where e.resource_key='/studentEconomy/'||student and not e.deleted;
+  if amount>account.balance-reserved-pending then return jsonb_build_object('rejected','INSUFFICIENT_FUNDS'); end if;
   for key_value,parent,member,category_value in select * from (values
     ('/auctionBids','','auctionBids','auctionBids'),('/auctionBidHistory','','auctionBidHistory','auctionBidHistory'),
     (history_path,'/auctionBidHistory',item_id,'auctionBidHistory')) containers(key,parent_key,member_value,category) loop
