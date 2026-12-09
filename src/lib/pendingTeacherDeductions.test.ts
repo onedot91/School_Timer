@@ -160,15 +160,15 @@ test('로컬 mock 저장은 대기 차감을 정산하지 않고 그대로 보�
 
 test('학생 범위의 교사 차감 명령은 다른 학생의 원본 기록을 쓰지 않는다', () => {
   const action = 'teacher.currency.deduct';
-  const payload = { studentNumbers: [14], amount: 10, teacherReason: 'fixture', deferIfInsufficient: true };
+  const payload = { studentNumbers: [14], tier: 1, teacherReason: 'fixture' };
   const scope = storageCommandScope(action, payload, { role: 'teacher', expiresAt: 0 });
   const encoded = splitStorageState({ currencyBalances: { '14': 2 }, currencyHistory: { '14': [] }, studentEconomy: {}, studentLife: { letters: [] } });
   const snapshot = parseScopedStorageSnapshot({ ...encoded, kind: 'scoped', scope, deletedKeys: [], orderingBounds: {}, revisions: {}, updated_at: createdAt });
   const result = applyTeacherStorageCommand(snapshot.value, action, payload, { requestId: 'scoped-fixture', createdAt });
   assert.ok(result);
   const args = buildScopedStorageMutation({ snapshot, value: result.value, actorKey: 'teacher:0', requestId: 'scoped-fixture', action, payload, result: result.result });
-  assert.deepEqual(args.p_wallets, []);
-  assert.deepEqual(args.p_ledger, []);
+  assert.deepEqual(args.p_wallets, [{ student_number: 14, balance: 0 }]);
+  assert.ok(Array.isArray(args.p_ledger) && args.p_ledger.every(row => Reflect.get(row, 'student_number') === 14));
   assert.ok(Array.isArray(args.p_resources));
   assert.ok(args.p_resources.every(row => row.owner_number === 14 || row.owner_number === null));
 });

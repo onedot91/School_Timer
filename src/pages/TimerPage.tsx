@@ -33,6 +33,7 @@ import TeacherInvestmentStatus from '../components/teacher/TeacherInvestmentStat
 import { applyStockMarketWeekImport, getStockMarketWeekLabel } from '../lib/stockMarketWeekImport';
 import TeacherRewardAudit from '../components/teacher/TeacherRewardAudit';
 import { StorageAvailabilityBanner } from '../components/StorageAvailabilityBanner';
+import { calculatePenaltyAmount, getStudentTotalAssets, type PenaltyTier } from '../lib/penalty';
 import { ArrowDown, ArrowUp, BookOpen, CalendarClock, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, ClipboardCheck, Coffee, Coins, Copy, Download, Gamepad2, GripVertical, Hammer, HandCoins, HeartHandshake, HeartPulse, House, Landmark, LetterText, LoaderCircle, Lock, LockOpen, Mail, MessageCircleQuestion, Music, NotebookText, Package, Pause, PersonStanding, Play, Plus, ReceiptText, RotateCcw, Search, Send, Settings, Sparkles, Star, StickyNote, Timer, Trash2, TrendingUp, Trophy, Upload, Users, Utensils, Volume2, VolumeX, X, type LucideIcon } from 'lucide-react';
 import { animate as animateMotion, AnimatePresence, motion, MotionConfig, useMotionValue, useTransform } from 'motion/react';
 import {
@@ -213,6 +214,7 @@ import {
   AUCTION_MISSIONS_STORAGE_KEY,
   AUCTION_WEEKDAY_LABELS,
   applyTeacherCurrencyDeductionsInSettings,
+  applyTeacherPenaltiesInSettings,
   applyTeacherCurrencyIncreaseInSettings,
   createAuctionItemTemplate,
   CURRENCY_BALANCE_MAX,
@@ -4029,7 +4031,7 @@ export default function TimerPage() {
   const [currencyBalanceInput, setCurrencyBalanceInput] = useState('');
   const [isCurrencyDirectInputVisible, setIsCurrencyDirectInputVisible] = useState(false);
   const [isCurrencyDeductionVisible, setIsCurrencyDeductionVisible] = useState(false);
-  const [currencyDeductionAmount, setCurrencyDeductionAmount] = useState(String(CURRENCY_BALANCE_STEP));
+  const [currencyDeductionTier, setCurrencyDeductionTier] = useState<PenaltyTier>(1);
   const [currencyDeductionReason, setCurrencyDeductionReason] = useState('');
   const [currencyDeductionError, setCurrencyDeductionError] = useState('');
   const [isCurrencyDeductionSaving, setIsCurrencyDeductionSaving] = useState(false);
@@ -7329,7 +7331,7 @@ export default function TimerPage() {
     const before = previousBalances[key] ?? DEFAULT_CURRENCY_BALANCE;
     const after = clampCurrencyBalance(amount);
     if (after < before) {
-      setCurrencyDeductionAmount(String(before - after));
+      setCurrencyDeductionTier(1);
       setCurrencyDeductionReason('');
       setCurrencyDeductionError('');
       setIsCurrencyDeductionVisible(true);
@@ -7414,9 +7416,9 @@ export default function TimerPage() {
       : currencyAdjustmentTarget === 'student' && editingCurrencyNumber !== null ? [editingCurrencyNumber] : [];
     if (studentNumbers.length === 0) return;
     const target = currencyAdjustmentTarget === 'group' ? 'group' : 'student';
-    const amount = Number(currencyDeductionAmount);
+    const tier = currencyDeductionTier;
     const teacherReason = currencyDeductionReason.trim();
-    if (!Number.isInteger(amount) || amount <= 0 || teacherReason.length === 0) return;
+    if (teacherReason.length === 0) return;
 
     currencyDeductionSavingRef.current = true;
     setIsCurrencyDeductionSaving(true);
@@ -7427,15 +7429,7 @@ export default function TimerPage() {
       let savedValue: Record<string, unknown>;
       if (!isSupabaseSettingsEnabled) {
         const snapshot = loadStoredStudentPetSnapshot();
-        const result = applyTeacherCurrencyDeductionsInSettings(snapshot, {
-          studentNumbers,
-          amount,
-          teacherReason,
-          requestId,
-          createdAt,
-          deferIfInsufficient: true,
-        });
-        savedValue = result.value;
+        savedValue = applyTeacherPenaltiesInSettings({ ...snapshot }, { studentNumbers, tier, teacherReason, requestId, createdAt });
         const stored = storeStudentPetSnapshot({
           ...snapshot,
           currencyBalances: normalizeCurrencyBalances(savedValue.currencyBalances),
@@ -7450,7 +7444,7 @@ export default function TimerPage() {
         savedValue = { ...loadStoredStudentPetSnapshot() };
       } else {
         isSharedSettingsSavePendingRef.current = true;
-        const saved = await executeStorageCommand({ requestId, action: 'teacher.currency.deduct', payload: { studentNumbers, amount, teacherReason, deferIfInsufficient: true } });
+        const saved = await executeStorageCommand({ requestId, action: 'teacher.currency.deduct', payload: { studentNumbers, tier, teacherReason } });
         if (saved.value) lastSharedSettingsUpdatedAtRef.current = saved.updatedAt;
         if (!saved.value) return;
         savedValue = saved.value;
@@ -7463,8 +7457,9 @@ export default function TimerPage() {
       setStudentLife(normalizeCurrentStudentLifeState(savedValue.studentLife));
       if (target === 'student') setCurrencyBalanceInput(String(savedBalances[String(studentNumbers[0])] ?? 0));
       const pendingEconomy = normalizeStudentEconomyStates(savedValue.studentEconomy);
-      const hasDeferred = studentNumbers.some(number => pendingEconomy[String(number)]?.pendingDeductions.some(item => item.id === `${requestId}-${number}`));
-      setCurrencyAdjustmentSummary(hasDeferred ? null : { target, delta: -amount });
+      const hasDeferred = studentNumbers.some(number => pendingEconomy[String(number)]?.pendingDeductions.some(item => item.id === `${requestId}-${number}-later`));
+      const penaltyPreview = currencyPenaltyPreviews[0]?.amount ?? 0;
+      setCurrencyAdjustmentSummary(hasDeferred || target !== 'student' ? null : { target, delta: -penaltyPreview });
       setCurrencyDeductionReason('');
       setIsCurrencyDeductionVisible(false);
     } catch (error) {
@@ -8657,26 +8652,20 @@ export default function TimerPage() {
     : getStudentInvestmentBalance(studentEconomyStates[String(editingCurrencyNumber)]);
   const currencyTodayKey = getCurrencyHistoryDateKey(new Date());
   const currencyTodayStart = new Date(`${currencyTodayKey}T00:00:00+09:00`).getTime();
-  const parsedCurrencyDeductionAmount = Number(currencyDeductionAmount);
-  const currencyWalletDeduction = Number.isInteger(parsedCurrencyDeductionAmount)
-    ? Math.min(selectedCurrencyBalance ?? 0, Math.max(0, parsedCurrencyDeductionAmount))
-    : 0;
-  const currencyDepositDeduction = Number.isInteger(parsedCurrencyDeductionAmount)
-    ? Math.min(selectedCurrencyDeposit, Math.max(0, parsedCurrencyDeductionAmount - currencyWalletDeduction))
-    : 0;
-  const currencyInvestmentDeduction = Number.isInteger(parsedCurrencyDeductionAmount)
-    ? Math.max(0, parsedCurrencyDeductionAmount - currencyWalletDeduction - currencyDepositDeduction)
-    : 0;
   const deductionStudents = currencyAdjustmentTarget === 'group'
     ? CURRENCY_STUDENT_NUMBERS.filter(number => currencyGroupStudentNumbers.includes(number))
     : editingCurrencyNumber === null ? [] : [editingCurrencyNumber];
-  const currencyDeductionDeferredCount = deductionStudents.filter(number =>
-    (currencyBalances[String(number)] ?? DEFAULT_CURRENCY_BALANCE) + (studentEconomyStates[String(number)]?.deposit ?? 0)
-      + getStudentInvestmentBalance(studentEconomyStates[String(number)]) < parsedCurrencyDeductionAmount).length;
-  const isCurrencyDeductionInvalid = !Number.isInteger(parsedCurrencyDeductionAmount)
-    || parsedCurrencyDeductionAmount <= 0
-    || parsedCurrencyDeductionAmount > CURRENCY_BALANCE_MAX
-    || currencyDeductionReason.trim().length === 0;
+  const currencyPenaltyPreviews = deductionStudents.map(number => {
+    const economy = studentEconomyStates[String(number)];
+    const totalAssets = getStudentTotalAssets(
+      currencyBalances[String(number)] ?? DEFAULT_CURRENCY_BALANCE,
+      { deposit: economy?.deposit ?? 0, investments: economy?.investments ?? {} },
+    );
+    const amount = calculatePenaltyAmount(totalAssets, currencyDeductionTier);
+    return { number, amount, deferred: Math.max(0, amount - totalAssets) };
+  });
+  const currencyDeductionDeferredCount = currencyPenaltyPreviews.filter(preview => preview.deferred > 0).length;
+  const isCurrencyDeductionInvalid = deductionStudents.length === 0 || currencyDeductionReason.trim().length === 0;
   const parsedCurrencyBalanceInput = Number(currencyBalanceInput);
   const isCurrencyBalanceInputInvalid = currencyBalanceInput.trim().length === 0
     || !Number.isInteger(parsedCurrencyBalanceInput)
@@ -8688,56 +8677,23 @@ export default function TimerPage() {
   const currencyDeductionForm = isCurrencyDeductionVisible ? (
     <fieldset disabled={isCurrencyDeductionSaving} id="currency-deduction-setting" className="mt-1.5 rounded-[0.9rem] border border-[#E4C99F] bg-[#FFF9EE] p-2">
       {currencyAdjustmentTarget === 'group' && <p className="mb-2 text-sm font-bold">선택한 학생 {selectedCurrencyGroupCount}명에게 각각 차감</p>}
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          disabled={parsedCurrencyDeductionAmount <= CURRENCY_BALANCE_STEP}
-          onClick={() => setCurrencyDeductionAmount(String(Math.max(CURRENCY_BALANCE_STEP, (Number.isInteger(parsedCurrencyDeductionAmount) ? parsedCurrencyDeductionAmount : 0) - CURRENCY_BALANCE_STEP)))}
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.7rem] border border-[var(--teacher-border)] bg-white font-mono text-base font-black text-[#765538] transition-[background-color,transform] hover:bg-[#FFF3DE] active:scale-95"
-          aria-label="차감액 줄이기"
-        >
-          −
-        </button>
-        <label className="flex h-9 min-w-0 flex-1 items-center rounded-[0.7rem] border border-[var(--teacher-border)] bg-white px-2">
-          <input
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            value={currencyDeductionAmount}
-            onChange={(event) => {
-              setCurrencyDeductionAmount(event.target.value);
-              setCurrencyDeductionError('');
-            }}
-            className="currency-deduction-amount-input min-w-0 flex-1 appearance-none bg-transparent text-right font-mono text-[0.92rem] font-black text-[#4D3827] outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-            aria-label="차감할 고마"
-            autoFocus
-          />
-          <span className="ml-1 text-[0.68rem] font-extrabold text-[#765538]">고마</span>
-        </label>
-        <button
-          type="button"
-          onClick={() => setCurrencyDeductionAmount(String(Math.min(CURRENCY_BALANCE_MAX, (Number.isInteger(parsedCurrencyDeductionAmount) ? parsedCurrencyDeductionAmount : 0) + CURRENCY_BALANCE_STEP)))}
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.7rem] border border-[var(--teacher-border)] bg-white font-mono text-base font-black text-[#765538] transition-[background-color,transform] hover:bg-[#FFF3DE] active:scale-95"
-          aria-label="차감액 늘리기"
-        >
-          +
-        </button>
-        {currencyAdjustmentTarget === 'student' && currencyDepositDeduction > 0 && currencyDeductionDeferredCount === 0 ? (
-          <span
-            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-[0.7rem] bg-[#E8F2EC] px-2 font-mono text-[0.68rem] font-black text-[#39735B]"
-            aria-label={`예금에서 ${currencyDepositDeduction}고마 차감`}
+      <div className="flex items-center gap-1.5" role="radiogroup" aria-label="벌금 단계">
+        {([[1, '1단계 · 1/4'], [2, '2단계 · 1/2'], [3, '3단계 · 전재산']] as const).map(([tier, label]) => (
+          <button
+            key={tier}
+            type="button"
+            role="radio"
+            aria-checked={currencyDeductionTier === tier}
+            onClick={() => { setCurrencyDeductionTier(tier); setCurrencyDeductionError(''); }}
+            className={`min-h-11 flex-1 rounded-[0.7rem] border px-2 text-[0.8rem] font-black transition-[background-color,border-color,color] ${currencyDeductionTier === tier ? 'border-[#8B4D2D] bg-[#8B4D2D] text-white' : 'border-[var(--teacher-border)] bg-white text-[#765538] hover:bg-[#FFF3DE]'}`}
           >
-            <Landmark size={13} aria-hidden="true" />
-            −{formatCurrencyAmount(currencyDepositDeduction)}
-          </span>
-        ) : null}
-        {currencyAdjustmentTarget === 'student' && currencyInvestmentDeduction > 0 && currencyDeductionDeferredCount === 0 ? (
-          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#39735B]" aria-label={`증권사에서 ${currencyInvestmentDeduction}고마 차감`}>
-            <TrendingUp size={13} aria-hidden="true" />
-            −{formatCurrencyAmount(currencyInvestmentDeduction)}
-          </span>
-        ) : null}
+            {label}
+          </button>
+        ))}
       </div>
+      {currencyAdjustmentTarget === 'student' && currencyPenaltyPreviews.length === 1 ? (
+        <p className="mt-1.5 text-right font-mono text-[0.8rem] font-black text-[#765538]" aria-live="polite">−{formatCurrencyAmount(currencyPenaltyPreviews[0].amount)}</p>
+      ) : null}
       <div className="mt-1.5 flex items-center gap-1.5">
         <input
           type="text"
@@ -8758,15 +8714,14 @@ export default function TimerPage() {
           onClick={() => void submitCurrencyDeduction()}
           className="relative h-9 w-[5.6rem] shrink-0 overflow-hidden rounded-[0.7rem] bg-[#8B4D2D] px-2 font-mono text-[0.76rem] font-black text-white transition-[background-color,transform] hover:bg-[#713C22] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#C8B7AA]"
         >
-          {currencyDeductionDeferredCount === deductionStudents.length && deductionStudents.length > 0
-            ? '대기 등록' : `−${formatCurrencyAmount(Number.isFinite(parsedCurrencyDeductionAmount) ? parsedCurrencyDeductionAmount : 0)} 차감`}
+          벌금 부과
           {isCurrencyDeductionSaving ? (
             <span className="currency-deduction-progress" aria-hidden="true"><span /></span>
           ) : null}
         </button>
       </div>
       {!isCurrencyDeductionInvalid && currencyDeductionDeferredCount > 0 ? <p className="mt-2 text-sm text-[var(--teacher-warning)]" role="status">
-        {currencyDeductionDeferredCount}명은 잔액이 부족해 차감 대기로 기록돼요. 보유 고마·예금·증권사 투자금에서 가능한 만큼 자동 차감됩니다.
+        {currencyDeductionDeferredCount}명은 고마가 모자라 다음 주급에서 차감돼요.
       </p> : null}
       {currencyDeductionError ? (
         <p className="mt-2 text-center text-[0.76rem] font-bold text-[#A34F45]" role="alert">{currencyDeductionError}</p>
@@ -12964,7 +12919,7 @@ export default function TimerPage() {
                             aria-controls="currency-deduction-setting"
                             onClick={() => {
                               setIsCurrencyDeductionVisible((previous) => !previous);
-                              setCurrencyDeductionAmount(String(CURRENCY_BALANCE_STEP));
+                              setCurrencyDeductionTier(1);
                               setCurrencyDeductionReason('');
                               setCurrencyDeductionError('');
                               setIsCurrencyDirectInputVisible(false);
@@ -13060,7 +13015,7 @@ export default function TimerPage() {
                           aria-expanded={isCurrencyDeductionVisible} aria-controls="currency-deduction-setting"
                           onClick={() => {
                             setIsCurrencyDeductionVisible(previous => !previous);
-                            setCurrencyDeductionAmount(String(CURRENCY_BALANCE_STEP));
+                            setCurrencyDeductionTier(1);
                             setCurrencyDeductionReason('');
                             setCurrencyDeductionError('');
                           }}>차감</button>

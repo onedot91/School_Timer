@@ -1,7 +1,7 @@
 import { canonicalStorageJson } from '../lib/storageV2Codec.js';
 import {
   AUCTION_ITEM_IDS, CURRENCY_BALANCE_MAX, CURRENCY_STUDENT_NUMBERS, DEFAULT_CURRENCY_BALANCE, TEST_STUDENT_NUMBER,
-  appendCurrencyHistoryEntry, applyTeacherCurrencyDeductionsInSettings, applyTeacherCurrencyIncreaseInSettings, clampCurrencyBalance,
+  appendCurrencyHistoryEntry, applyTeacherCurrencyDeductionsInSettings, applyTeacherCurrencyIncreaseInSettings, applyTeacherPenaltiesInSettings, clampCurrencyBalance,
   createWeeklyCurrencyCycle, finalizeAuctionAwardInSettings, getAuctionItemDisplayName, normalizeAuctionAwards,
   normalizeAuctionBids, normalizeAuctionItems, normalizeCurrencyBalances, normalizeCurrencyHistory,
 } from '../lib/currency.js';
@@ -16,6 +16,7 @@ import {
   TEACHER_SETTING_FIELDS, applyAcknowledgedTeacherChanges, isStorageRecord, selectTeacherSettings,
   type TeacherSettingChange,
 } from '../lib/teacherStorageCommand.js';
+import { isPenaltyTier } from '../lib/penalty.js';
 
 export class TeacherStorageCommandError extends Error {
   constructor(readonly code: string, readonly status = 400) { super(code); }
@@ -134,11 +135,9 @@ export const applyTeacherStorageCommand = (
     return finish({ ...current, currencyBalances: balances, currencyHistory: history });
   }
   if (action === 'teacher.currency.deduct') {
-    if (payload.deferIfInsufficient !== undefined && typeof payload.deferIfInsufficient !== 'boolean') return invalid();
-    const result = applyTeacherCurrencyDeductionsInSettings(current, { studentNumbers: students(payload.studentNumbers),
-      amount: integer(payload.amount, 1, CURRENCY_BALANCE_MAX), teacherReason: text(payload.teacherReason, 300),
-      deferIfInsufficient: payload.deferIfInsufficient === true, ...context });
-    return finish(result.value);
+    if (!isPenaltyTier(payload.tier) || Object.keys(payload).some(key => !['studentNumbers', 'tier', 'teacherReason'].includes(key))) return invalid();
+    return finish(applyTeacherPenaltiesInSettings(current, { studentNumbers: students(payload.studentNumbers), tier: payload.tier,
+      teacherReason: text(payload.teacherReason, 300), ...context }));
   }
   if (action === 'teacher.role.result') {
     const nextResult = payload.nextResult === null || payload.nextResult === undefined ? undefined

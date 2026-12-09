@@ -151,3 +151,35 @@ test('예금 가입은 대기 벌금을 뺀 잔액까지만 가능하다', () =>
   assert.throws(() => run(STUDENT_DEPOSIT_MINIMUM + 1), /INSUFFICIENT_AVAILABLE_CURRENCY/);
   assert.equal(run(STUDENT_DEPOSIT_MINIMUM).applied, true);
 });
+
+// --- 교사 차감 명령 ---
+import { applyTeacherStorageCommand } from '../server/teacherStorageCommands.js';
+import { storageCommandScope } from '../server/storageCommandScope.js';
+
+const command = (value: Record<string, unknown>, payload: unknown) => {
+  const result = applyTeacherStorageCommand(value, 'teacher.currency.deduct', payload, { requestId: 'cmd-1', createdAt });
+  assert.ok(result);
+  return result.value;
+};
+
+test('교사 차감 명령은 단계로 학생별 벌금을 적용한다', () => {
+  const next = command(world({ 3: { wallet: 400 }, 4: { wallet: 80 } }), { studentNumbers: [3, 4], tier: 2, teacherReason: '검수용 사유' });
+  assert.equal(walletOf(next, 3), 200);
+  assert.equal(walletOf(next, 4), 30);
+});
+
+test('교사 차감 명령은 잘못된 단계와 금액 직접 입력을 거절한다', () => {
+  const value = world({ 3: { wallet: 400 } });
+  for (const payload of [
+    { studentNumbers: [3], tier: 4, teacherReason: '사유' },
+    { studentNumbers: [3], teacherReason: '사유' },
+    { studentNumbers: [3], amount: 10, teacherReason: '사유' },
+    { studentNumbers: [3], tier: 1, amount: 10, teacherReason: '사유' },
+  ]) assert.throws(() => command(value, payload));
+});
+
+test('교사 차감 명령의 범위에는 경매 입찰 취소를 위한 경매 항목이 포함된다', () => {
+  const scope = storageCommandScope('teacher.currency.deduct', { studentNumbers: [3], tier: 1, teacherReason: '사유' }, { role: 'teacher', expiresAt: 0 });
+  const paths = JSON.stringify(scope);
+  assert.ok(paths.includes('auctionBids') && paths.includes('auctionBidHistory'));
+});
