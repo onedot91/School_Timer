@@ -12764,12 +12764,13 @@ export default function TimerPage() {
 
                     {CURRENCY_STUDENT_NUMBERS.some(number => (studentEconomyStates[String(number)]?.pendingDeductions.length ?? 0) > 0) ? (
                       <section className="mb-3 rounded-[var(--apple-radius-control)] bg-[var(--apple-surface-muted)] p-3" aria-label="차감 대기 내역">
-                        <h3 className="mb-2 text-sm font-bold">차감 대기</h3>
-                        <ul className="max-h-40 space-y-2 overflow-y-auto">{CURRENCY_STUDENT_NUMBERS.flatMap(number => {
+                        <h3 className="mb-1 text-sm font-bold">차감 대기</h3>
+                        <ul className="max-h-40 space-y-0.5 overflow-y-auto">{CURRENCY_STUDENT_NUMBERS.flatMap(number => {
                           const pending = studentEconomyStates[String(number)]?.pendingDeductions ?? [];
-                          return pending.length > 0 ? [<li key={number} className="text-sm">
-                            <strong>{number}번 · {getPendingTeacherDeductionAmount(pending)}고마</strong>
-                            {pending.map(item => <p key={item.id} className="break-words">{item.amount}고마 · {item.teacherReason}</p>)}
+                          const reasons = Array.from(new Set(pending.map(item => item.teacherReason.split(' · ')[0])));
+                          return pending.length > 0 ? [<li key={number} className="flex items-baseline gap-2 text-sm">
+                            <strong className="shrink-0">{number}번 · {getPendingTeacherDeductionAmount(pending)}고마</strong>
+                            <span className="min-w-0 truncate text-[var(--teacher-text-muted,inherit)]" title={reasons.join(', ')}>{reasons.join(', ')}</span>
                           </li>] : [];
                         })}</ul>
                       </section>
