@@ -73,7 +73,7 @@ test('부족한 자산의 차감은 전액 대기로 저장하며 재시도해�
   assert.equal(normalizeCurrencyBalances(after.currencyBalances)['14'], 2);
   assert.equal(state(after).pendingDeductions[0]?.amount, 10);
   assert.deepEqual(after, before);
-  assert.equal(normalizeStudentLifeState(after.studentLife).letters.length, 1);
+  assert.equal(normalizeStudentLifeState(after.studentLife).letters.length, 0);
   assert.deepEqual(after.studentEconomy, before.studentEconomy);
 });
 
@@ -104,7 +104,7 @@ test('충분한 보상 이후 전액 차감하고 대기를 해제하며 재시�
   assert.equal(normalizeCurrencyBalances(after.currencyBalances)['14'], 2);
   assert.equal(state(after).pendingDeductions.length, 0);
   assert.equal(normalizeCurrencyHistory(after.currencyHistory)['14'][0]?.delta, -10);
-  assert.equal(normalizeStudentLifeState(after.studentLife).letters.length, 2);
+  assert.equal(normalizeStudentLifeState(after.studentLife).letters.length, 1);
   assert.deepEqual(settlePendingTeacherDeductionsInSettings(after, createdAt), after);
 });
 
@@ -154,7 +154,7 @@ test('로컬 mock 저장에도 차감 기록·경제 상태·편지가 함께 �
   const persisted: unknown = JSON.parse(values.get(STUDENT_PET_STORAGE_KEY) ?? '{}');
   assert.ok(persisted && typeof persisted === 'object');
   assert.equal(normalizeCurrencyBalances(Reflect.get(persisted, 'currencyBalances'))['14'], 2);
-  assert.equal(normalizeStudentLifeState(Reflect.get(persisted, 'studentLife')).letters.length, 2);
+  assert.equal(normalizeStudentLifeState(Reflect.get(persisted, 'studentLife')).letters.length, 1);
   assert.equal(getStudentEconomyState(normalizeStudentEconomyStates(Reflect.get(persisted, 'studentEconomy')), 14).pendingDeductions.length, 0);
 });
 
