@@ -278,6 +278,20 @@ export const loadClasswordQuizStudentState = async (
   ));
 };
 
+// The student screen's board and quiz in one request; polling uses it so each refresh is one API call.
+export const loadClasswordStudentView = async (
+  dateKey: string,
+  studentNumber: number,
+): Promise<{ readonly board: ClasswordBoard; readonly quiz: ClasswordQuizStudentState }> => {
+  if (appDataMode === 'mock') {
+    const storage = getPrunedLocalStorage();
+    return { board: loadLocalClasswordBoard(storage, dateKey), quiz: loadLocalClasswordQuizStudentState(storage, dateKey, studentNumber) };
+  }
+  const value = await request(`/api/classword?student=1&dateKey=${encodeURIComponent(dateKey)}`);
+  if (!isRecord(value)) throw new ClasswordClientError('CLASSWORD_INVALID_RESPONSE');
+  return { board: parseClasswordBoard(value.board), quiz: parseClasswordQuizStudentState(value.quiz) };
+};
+
 export const loadTeacherClasswordQuizSummary = async (
   dateKey: string,
 ): Promise<ClasswordQuizTeacherSummary> => {

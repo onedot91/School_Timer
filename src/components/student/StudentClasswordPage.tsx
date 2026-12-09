@@ -15,7 +15,7 @@ import {
   CLASSWORD_LOCAL_CHANGE_EVENT,
   ClasswordClientError,
   loadClasswordBoard,
-  loadClasswordQuizStudentState,
+  loadClasswordStudentView,
   removeClasswordEntry,
   saveClasswordEntry,
   submitClasswordQuizAnswer,
@@ -139,22 +139,42 @@ export default function StudentClasswordPage({
     }
   }, [dateKey, displayDateKey, readOnly]);
 
-  const refreshQuiz = useCallback(async (): Promise<{ error: unknown } | undefined> => {
+
+  // Polling reads the board and the quiz in one request (one database read on the server).
+  const refreshView = useCallback(async (): Promise<{ error: unknown } | undefined> => {
     const generation = readGenerationRef.current;
-    const sequence = ++quizReadSequenceRef.current;
+    const boardSequence = ++boardReadSequenceRef.current;
+    const quizSequence = ++quizReadSequenceRef.current;
+    const current = () => getKoreanDateKey() === dateKey && generation === readGenerationRef.current;
     try {
-      const nextState = await loadClasswordQuizStudentState(displayDateKey, studentNumber);
-      if (getKoreanDateKey() !== dateKey || generation !== readGenerationRef.current || sequence !== quizReadSequenceRef.current) return;
-      setQuizState(nextState);
-      setQuizLoadError('');
+      const { board: nextBoard, quiz: nextState } = await loadClasswordStudentView(displayDateKey, studentNumber);
+      if (current() && boardSequence === boardReadSequenceRef.current) {
+        setBoard(nextBoard);
+        setLoading(false);
+        if (!readOnly && nextBoard.entries.length === 14) {
+          if (completionCountRef.current < 14) void playClasswordSound('complete');
+        }
+        completionCountRef.current = nextBoard.entries.length;
+      }
+      if (current() && quizSequence === quizReadSequenceRef.current) {
+        setQuizState(nextState);
+        setQuizLoadError('');
+        setQuizLoading(false);
+      }
     } catch (error) {
-      if (getKoreanDateKey() !== dateKey || generation !== readGenerationRef.current || sequence !== quizReadSequenceRef.current) return;
-      setQuizLoadError('낱말 퀴즈를 불러오지 못했어요.');
-      return { error };
-    } finally {
-      if (getKoreanDateKey() === dateKey && generation === readGenerationRef.current && sequence === quizReadSequenceRef.current) setQuizLoading(false);
+      const boardCurrent = current() && boardSequence === boardReadSequenceRef.current;
+      const quizCurrent = current() && quizSequence === quizReadSequenceRef.current;
+      if (boardCurrent) {
+        setLoading(false);
+        setFeedback({ kind: 'error', message: getErrorMessage(error) });
+      }
+      if (quizCurrent) {
+        setQuizLoadError('낱말 퀴즈를 불러오지 못했어요.');
+        setQuizLoading(false);
+      }
+      if (boardCurrent || quizCurrent) return { error };
     }
-  }, [dateKey, displayDateKey, studentNumber]);
+  }, [dateKey, displayDateKey, readOnly, studentNumber]);
 
   useEffect(() => {
     setLoading(true);
@@ -184,10 +204,10 @@ export default function StudentClasswordPage({
       window.clearTimeout(poll);
       pending = true;
       refreshAfterChange = false;
-      void Promise.all([refresh(), refreshQuiz()]).then(results => {
+      void refreshView().then(result => {
         pending = false;
         if (!active) return;
-        const errors = results.filter(result => result !== undefined);
+        const errors = result === undefined ? [] : [result];
         failures = errors.length ? failures + 1 : 0;
         const delay = Math.ceil(failures
           ? Math.max(...errors.map(result => studentSettingsRetryDelay(failures, result.error)))
@@ -217,7 +237,7 @@ export default function StudentClasswordPage({
       window.removeEventListener(CLASSWORD_LOCAL_CHANGE_EVENT, refreshOnChange);
       document.removeEventListener('visibilitychange', refreshOnFocus);
     };
-  }, [dateKey, refresh, refreshQuiz]);
+  }, [dateKey, refreshView]);
 
   const submitQuiz = async (answer: string): Promise<boolean> => {
     const today = getKoreanDateKey();

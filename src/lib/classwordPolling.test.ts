@@ -14,7 +14,7 @@ const harness = (appDataMode = 'production', online = true, random = () => 0) =>
   let today = '2026-09-28';
   const timers = new Map<number, { at: number; interval: number; run: () => void }>();
   const listeners = new Map<string, () => void>();
-  const boards: unknown[] = [], quizzes: unknown[] = [];
+  const boards: unknown[] = [], quizzes: unknown[] = [], viewRequests = { count: 0 };
   const boardRequests: { resolve: (value: unknown) => void; reject: (error: Error) => void }[] = [];
   const quizRequests: { resolve: (value: unknown) => void; reject: (error: Error) => void }[] = [];
   const navigator = { onLine: online }, document = { visibilityState: 'visible' };
@@ -42,7 +42,14 @@ const harness = (appDataMode = 'production', online = true, random = () => 0) =>
     readGenerationRef: { current: 0 }, boardReadSequenceRef: { current: 0 }, quizReadSequenceRef: { current: 0 },
     completionCountRef: { current: 0 },
     loadClasswordBoard: () => new Promise((resolve, reject) => boardRequests.push({ resolve, reject })),
-    loadClasswordQuizStudentState: () => new Promise((resolve, reject) => quizRequests.push({ resolve, reject })),
+    // One request carries both halves; each half settles through boardRequests/quizRequests.
+    loadClasswordStudentView: () => {
+      viewRequests.count += 1;
+      return Promise.all([
+        new Promise((resolve, reject) => boardRequests.push({ resolve, reject })),
+        new Promise((resolve, reject) => quizRequests.push({ resolve, reject })),
+      ]).then(([board, quiz]) => ({ board, quiz }));
+    },
     setBoard: (value: unknown) => boards.push(value), setQuizState: (value: unknown) => quizzes.push(value),
     setLoading: () => {}, setQuizLoading: () => {}, setFeedback: () => {}, setQuizLoadError: () => {},
     setDateKey: (value: string) => { today = value; },
@@ -69,7 +76,7 @@ const harness = (appDataMode = 'production', online = true, random = () => 0) =>
     quizRequests[index].resolve({ dateKey: today });
     await flush();
   };
-  return { advance, settle, flush, boardRequests, quizRequests, boards, quizzes, navigator, document, timers, listeners,
+  return { advance, settle, flush, viewRequests, boardRequests, quizRequests, boards, quizzes, navigator, document, timers, listeners,
     event: (name: string) => listeners.get(name)?.(), cleanup: () => cleanup() };
 };
 
@@ -80,6 +87,7 @@ test('8초 조회 중 폴링·포커스가 요청을 겹치거나 정상 응답�
   h.event('visibilitychange');
   assert.equal(h.boardRequests.length, 1);
   assert.equal(h.quizRequests.length, 1);
+  assert.equal(h.viewRequests.count, 1, 'Board and quiz arrive in one request');
   await h.settle(0);
   assert.equal(h.boards.length, 1);
   assert.equal(h.quizzes.length, 1);
