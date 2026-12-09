@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyTeacherCurrencyDeductionsInSettings, normalizeCurrencyBalances, normalizeCurrencyHistory, settlePendingTeacherDeductionsInSettings } from './currency.js';
-import { getStudentEconomyState, getStudentInvestmentBalance, normalizeStudentEconomyStates, normalizePendingTeacherDeductions } from './studentEconomy.js';
+import { getStudentAvailableBalance, getStudentEconomyState, getStudentInvestmentBalance, normalizeStudentEconomyStates, normalizePendingTeacherDeductions } from './studentEconomy.js';
 import { normalizeStudentLifeState } from './studentLife.js';
 import { applyTeacherStorageCommand } from '../server/teacherStorageCommands.js';
 import { storageCommandScope } from '../server/storageCommandScope.js';
@@ -212,4 +212,27 @@ test('화폐 조정은 즉시 차감과 대기·자동 차감에서 편지를 �
   assert.equal(normalizeCurrencyBalances(settled.currencyBalances)['14'], 2);
   assert.equal(state(settled).pendingDeductions.length, 0);
   assert.deepEqual(settled.studentLife, existing);
+});
+
+test('새 필드가 없는 기존 대기 항목도 그대로 정규화된다', () => {
+  const items = normalizePendingTeacherDeductions([{ id: 'old-1', settlementRequestId: 'pending-abc', amount: 7, teacherReason: '예전', createdAt }]);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].settleAt, undefined);
+  assert.equal(items[0].penaltyTier, undefined);
+});
+
+test('settleAt·penaltyTier는 유효할 때만 보존된다', () => {
+  const base = { id: 'p-1', settlementRequestId: 'pending-abc', amount: 7, teacherReason: '사유', createdAt };
+  const [kept] = normalizePendingTeacherDeductions([{ ...base, settleAt: 'weekly', penaltyTier: 2 }]);
+  assert.equal(kept.settleAt, 'weekly');
+  assert.equal(kept.penaltyTier, 2);
+  const [dropped] = normalizePendingTeacherDeductions([{ ...base, settleAt: 'soon', penaltyTier: 9 }]);
+  assert.equal(dropped.settleAt, undefined);
+  assert.equal(dropped.penaltyTier, undefined);
+});
+
+test('사용 가능 잔액 = 지갑 - 입찰 예약 - 대기 차감 (음수는 0)', () => {
+  const pendingDeductions = [{ id: 'p-1', settlementRequestId: 'pending-abc', amount: 30, teacherReason: '사유', createdAt }];
+  assert.equal(getStudentAvailableBalance(100, { pendingDeductions }, 20), 50);
+  assert.equal(getStudentAvailableBalance(40, { pendingDeductions }, 20), 0);
 });

@@ -1,3 +1,4 @@
+import { isPenaltyTier, type PenaltyTier } from './penalty.js';
 import type { CurrencyHistoryReason } from './currency.js';
 import { isPersistedStudentNumber } from './studentIdentity.js';
 
@@ -268,6 +269,8 @@ export interface PendingTeacherDeduction {
   readonly amount: number;
   readonly teacherReason: string;
   readonly createdAt: string;
+  readonly settleAt?: 'weekly';
+  readonly penaltyTier?: PenaltyTier;
 }
 
 export const normalizePendingTeacherDeductions = (value: unknown): PendingTeacherDeduction[] => {
@@ -283,13 +286,24 @@ export const normalizePendingTeacherDeductions = (value: unknown): PendingTeache
       || source.teacherReason.trim().length === 0 || typeof source.createdAt !== 'string'
       || !Number.isFinite(Date.parse(source.createdAt))) return [];
     seen.add(source.id);
-    return [{ id: source.id, settlementRequestId: source.settlementRequestId, amount: source.amount, teacherReason: source.teacherReason.trim().slice(0, 60), createdAt: source.createdAt }];
+    return [{
+      id: source.id, settlementRequestId: source.settlementRequestId, amount: source.amount,
+      teacherReason: source.teacherReason.trim().slice(0, 60), createdAt: source.createdAt,
+      ...(source.settleAt === 'weekly' ? { settleAt: 'weekly' as const } : {}),
+      ...(isPenaltyTier(source.penaltyTier) ? { penaltyTier: source.penaltyTier } : {}),
+    }];
   });
 };
 
 export const getPendingTeacherDeductionAmount = (deductions: readonly PendingTeacherDeduction[]): number => (
   deductions.reduce((sum, deduction) => sum + deduction.amount, 0)
 );
+
+export const getStudentAvailableBalance = (
+  wallet: number,
+  state: Pick<StudentEconomyState, 'pendingDeductions'>,
+  reservedBidAmount: number,
+): number => Math.max(0, wallet - reservedBidAmount - getPendingTeacherDeductionAmount(state.pendingDeductions));
 
 export interface StudentEconomyState {
   pendingDeductions: PendingTeacherDeduction[];
