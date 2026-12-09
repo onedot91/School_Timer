@@ -17,7 +17,7 @@ export function StudentPendingDeductionBadge({ deductions }: { readonly deductio
       <strong className="student-pending-deduction-amount" aria-hidden="true">{amount.toLocaleString('ko-KR')}<small>고마</small></strong>
     </button>
     {isOpen ? createPortal(<StudentConfirmDialog isOpen={isOpen} title={`차감 대기 ${amount.toLocaleString('ko-KR')}고마`}
-      description="보유 고마와 예금이 충분해지면 자동으로 차감돼요." confirmLabel="확인" cancelLabel={null}
+      description="다음 주급에서 차감돼요." confirmLabel="확인" cancelLabel={null}
       isPending={false} returnFocusRef={triggerRef} onCancel={close} onConfirm={close}>
       <ul className="student-pending-deduction-list">{deductions.map(item => <li key={item.id}>
         <strong>{item.amount.toLocaleString('ko-KR')}고마</strong><p>{item.teacherReason}</p>
