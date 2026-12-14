@@ -1,7 +1,7 @@
 import { canonicalStorageJson } from '../lib/storageV2Codec.js';
 import {
   AUCTION_ITEM_IDS, CURRENCY_BALANCE_MAX, CURRENCY_STUDENT_NUMBERS, DEFAULT_CURRENCY_BALANCE, TEST_STUDENT_NUMBER,
-  appendCurrencyHistoryEntry, applyTeacherCurrencyDeductionsInSettings, applyTeacherCurrencyIncreaseInSettings, applyTeacherPenaltiesInSettings, clampCurrencyBalance,
+  appendCurrencyHistoryEntry, applyTeacherCurrencyDeductionsInSettings, applyTeacherCurrencyIncreaseInSettings, applyTeacherPenaltiesInSettings, cancelTeacherPenaltyInSettings, clampCurrencyBalance,
   createWeeklyCurrencyCycle, finalizeAuctionAwardInSettings, getAuctionItemDisplayName, normalizeAuctionAwards,
   normalizeAuctionBids, normalizeAuctionItems, normalizeCurrencyBalances, normalizeCurrencyHistory,
 } from '../lib/currency.js';
@@ -138,6 +138,19 @@ export const applyTeacherStorageCommand = (
     if (!isPenaltyTier(payload.tier) || Object.keys(payload).some(key => !['studentNumbers', 'tier', 'teacherReason'].includes(key))) return invalid();
     return finish(applyTeacherPenaltiesInSettings(current, { studentNumbers: students(payload.studentNumbers), tier: payload.tier,
       teacherReason: text(payload.teacherReason, 300), ...context }));
+  }
+  if (action === 'teacher.penalty.cancel') {
+    if (Object.keys(payload).some(key => !['studentNumber', 'penaltyRequestId'].includes(key))) return invalid();
+    const studentNumber = student(payload.studentNumber);
+    const penaltyRequestId = text(payload.penaltyRequestId, 200);
+    try {
+      const cancelled = cancelTeacherPenaltyInSettings(current, { studentNumber, penaltyRequestId, createdAt: context.createdAt });
+      return finish(cancelled.value, { cancelled: cancelled.cancelled }, cancelled.withdrawnLetterIds);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      if (code === 'TEACHER_PENALTY_NOT_FOUND' || code === 'CURRENCY_BALANCE_LIMIT') throw new TeacherStorageCommandError(code, 409);
+      return invalid();
+    }
   }
   if (action === 'teacher.role.result') {
     const nextResult = payload.nextResult === null || payload.nextResult === undefined ? undefined

@@ -660,6 +660,92 @@ export const applyTeacherPenaltiesInSettings = (
   return cancelUnaffordableAuctionBidsInSettings(result, studentNumber);
 }, value);
 
+export interface CancellableTeacherPenalty {
+  readonly penaltyRequestId: string;
+  readonly amount: number;
+  readonly createdAt: string;
+}
+
+const teacherPenaltyHistoryId = (penaltyRequestId: string, studentNumber: number) => (
+  `currency-economy-${penaltyRequestId}-${studentNumber}-now-${studentNumber}`
+);
+const teacherPenaltyLetterId = (penaltyRequestId: string, studentNumber: number) => (
+  `teacher-deduction-letter-${penaltyRequestId}-${studentNumber}-now`
+);
+
+// 1인1역 벌금(role-)은 역할 화면에서 취소하므로 교사 벌금만 고른다.
+export const getCancellableTeacherPenalties = (value: Record<string, unknown>, studentNumber: number): CancellableTeacherPenalty[] => {
+  const key = String(studentNumber);
+  const entries = normalizeCurrencyHistory(value.currencyHistory)[key] ?? [];
+  const ids = new Set(entries.map(entry => entry.id));
+  const nowPattern = new RegExp(`^currency-economy-(.+)-${key}-now-${key}$`);
+  const laterPattern = new RegExp(`^(.+)-${key}-later$`);
+  const records = new Map<string, { amount: number; createdAt: string }>();
+  for (const entry of entries) {
+    const match = entry.reason === 'teacher_deduction' ? nowPattern.exec(entry.id) : null;
+    if (!match || match[1].startsWith('role-') || ids.has(`${entry.id}-refund`)) continue;
+    records.set(match[1], { amount: -entry.delta + (entry.ownAccountAmount ?? 0), createdAt: entry.createdAt });
+  }
+  for (const pending of getStudentEconomyState(normalizeStudentEconomyStates(value.studentEconomy), studentNumber).pendingDeductions) {
+    const match = pending.penaltyTier ? laterPattern.exec(pending.id) : null;
+    if (!match || match[1].startsWith('role-')) continue;
+    const record = records.get(match[1]);
+    records.set(match[1], { amount: (record?.amount ?? 0) + pending.amount, createdAt: record?.createdAt ?? pending.createdAt });
+  }
+  return [...records].map(([penaltyRequestId, record]) => ({ penaltyRequestId, ...record }))
+    .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+};
+
+// 교사 벌금 취소: 즉시 차감분(지갑+예금+투자)은 지갑으로 돌려주고, 남은 주급 차감 대기와 차감 편지를 지운다.
+export const cancelTeacherPenaltyInSettings = (
+  value: Record<string, unknown>,
+  { studentNumber, penaltyRequestId, createdAt }: {
+    studentNumber: number; penaltyRequestId: string; createdAt: string;
+  },
+): { value: Record<string, unknown>; cancelled: boolean; withdrawnLetterIds: readonly string[] } => {
+  if (!CURRENCY_STUDENT_NUMBERS.includes(studentNumber) || !/^[a-zA-Z0-9_-]{1,200}$/.test(penaltyRequestId)
+    || penaltyRequestId.startsWith('role-')) throw new Error('INVALID_TEACHER_PENALTY');
+  const key = String(studentNumber);
+  const history = normalizeCurrencyHistory(value.currencyHistory);
+  const entryId = teacherPenaltyHistoryId(penaltyRequestId, studentNumber);
+  const entry = (history[key] ?? []).find(item => item.id === entryId && item.reason === 'teacher_deduction');
+  const alreadyRefunded = (history[key] ?? []).some(item => item.id === `${entryId}-refund`);
+  const rawEconomies = value.studentEconomy && typeof value.studentEconomy === 'object' && !Array.isArray(value.studentEconomy)
+    ? Object.fromEntries(Object.entries(value.studentEconomy)) : {};
+  const state = getStudentEconomyState(normalizeStudentEconomyStates(rawEconomies), studentNumber);
+  const pendingId = `${penaltyRequestId}-${studentNumber}-later`;
+  const pending = state.pendingDeductions.filter(item => item.id !== pendingId);
+  const hasPending = pending.length !== state.pendingDeductions.length;
+  if (!hasPending && (!entry || alreadyRefunded)) {
+    if (alreadyRefunded) return { value, cancelled: false, withdrawnLetterIds: [] };
+    throw new Error('TEACHER_PENALTY_NOT_FOUND');
+  }
+  let next: Record<string, unknown> = hasPending ? {
+    ...value,
+    studentEconomy: { ...rawEconomies, [key]: { ...(rawEconomies[key] && typeof rawEconomies[key] === 'object' ? rawEconomies[key] : {}), ...state, pendingDeductions: pending } },
+  } : value;
+  const withdrawnLetterIds: string[] = [];
+  if (entry && !alreadyRefunded) {
+    const refund = -entry.delta + (entry.ownAccountAmount ?? 0);
+    const before = normalizeCurrencyBalances(value.currencyBalances)[key] ?? DEFAULT_CURRENCY_BALANCE;
+    if (before + refund > CURRENCY_BALANCE_MAX) throw new Error('CURRENCY_BALANCE_LIMIT');
+    const after = before + refund;
+    const nextHistory = appendCurrencyHistoryEntry(history, {
+      id: `${entryId}-refund`, studentNumber, before, after, reason: 'manual', createdAt,
+    });
+    const letterId = teacherPenaltyLetterId(penaltyRequestId, studentNumber);
+    const life = normalizeStudentLifeState(value.studentLife);
+    withdrawnLetterIds.push(letterId);
+    next = {
+      ...next,
+      currencyBalances: { ...(value.currencyBalances && typeof value.currencyBalances === 'object' && !Array.isArray(value.currencyBalances) ? value.currencyBalances : {}), [key]: after },
+      currencyHistory: { ...(value.currencyHistory && typeof value.currencyHistory === 'object' && !Array.isArray(value.currencyHistory) ? value.currencyHistory : {}), [key]: nextHistory[key] },
+      studentLife: { ...life, letters: life.letters.filter(letter => letter.id !== letterId) },
+    };
+  }
+  return { value: next, cancelled: true, withdrawnLetterIds };
+};
+
 export const settlePendingTeacherDeductionsInSettings = (value: Record<string, unknown>, createdAt = new Date().toISOString(), studentNumbers: readonly number[] = CURRENCY_STUDENT_NUMBERS): Record<string, unknown> => {
   const record = (input: unknown): Record<string, unknown> => input && typeof input === 'object' && !Array.isArray(input) ? Object.fromEntries(Object.entries(input)) : {};
   let next = value;

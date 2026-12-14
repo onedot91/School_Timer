@@ -301,3 +301,28 @@ test('토너먼트를 처음 저장하고 결과를 이어 저장해도 다른 �
   assert.equal(saved.scheduleNotice, '기존');
   assert.deepEqual(saved.currencyBalances, persisted.currencyBalances);
 });
+test('교사 벌금 취소는 그 학생의 벌금만 돌려주고 차감 우편을 회수한다', async () => {
+  const { storageCommandScope } = await import('../../src/server/storageCommandScope.js');
+  const before = { currencyBalances: { '16': 400, '17': 200 }, currencyHistory: {}, studentEconomy: {}, studentLife: { letters: [] } };
+  const penalized = apply(before, 'teacher.currency.deduct', { studentNumbers: [16, 17], tier: 1, teacherReason: '사유' }, 'teacher-wrong').value;
+  assert.equal(normalizeCurrencyBalances(penalized.currencyBalances)['16'], 300);
+  const payload = { studentNumber: 16, penaltyRequestId: 'teacher-wrong' };
+  const cancelled = apply(penalized, 'teacher.penalty.cancel', payload, 'cancel-1');
+  assert.deepEqual(cancelled.result, { cancelled: true });
+  const balances = normalizeCurrencyBalances(cancelled.value.currencyBalances);
+  assert.equal(balances['16'], 400);
+  assert.equal(balances['17'], 150);
+  const letters = normalizeStudentLifeState(cancelled.value.studentLife).letters;
+  assert.equal(letters.filter(letter => letter.recipient === 16).length, 0);
+  assert.equal(letters.filter(letter => letter.recipient === 17).length, 1);
+  assert.equal(normalizeCurrencyHistory(cancelled.value.currencyHistory)['17']?.length, 1);
+  const again = apply(cancelled.value, 'teacher.penalty.cancel', payload, 'cancel-2');
+  assert.deepEqual(again.result, { cancelled: false });
+  assert.equal(normalizeCurrencyBalances(again.value.currencyBalances)['16'], 400);
+  assert.throws(() => apply(before, 'teacher.penalty.cancel', payload), /TEACHER_PENALTY_NOT_FOUND/);
+  assert.throws(() => apply(penalized, 'teacher.penalty.cancel', { ...payload, amount: 5 }), /INVALID_TEACHER_COMMAND/);
+  assert.throws(() => apply(penalized, 'teacher.penalty.cancel', { ...payload, penaltyRequestId: 'role-2026-12-14-x' }), /INVALID_TEACHER_COMMAND/);
+  const scope = JSON.stringify(storageCommandScope('teacher.penalty.cancel', payload, { role: 'teacher', expiresAt: 0 }));
+  assert.ok(scope.includes('studentEconomy') && scope.includes('letters'));
+  assert.ok(!scope.includes('auctionBids'));
+});

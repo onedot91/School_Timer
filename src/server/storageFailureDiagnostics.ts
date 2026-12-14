@@ -7,7 +7,7 @@ const actions = new Set([
   'student.pet.feed', 'student.pet.move', 'student.pet.name', 'student.pet.select', 'student.sudoku.complete', 'student.sudoku.save',
   'teacher.auction.finalize', 'teacher.auction.remove', 'teacher.auction.weekly-close',
   'teacher.currency.adjust', 'teacher.currency.deduct', 'teacher.currency.reset', 'teacher.currency.set',
-  'teacher.donation.reset', 'teacher.mail.delete', 'teacher.mail.read', 'teacher.mail.send', 'teacher.role.result',
+  'teacher.donation.reset', 'teacher.mail.delete', 'teacher.mail.read', 'teacher.mail.send', 'teacher.penalty.cancel', 'teacher.role.result',
   'teacher.settings.patch', 'teacher.writing.cancel', 'teacher.writing.publish', 'teacher.writing.reward',
 ]);
 

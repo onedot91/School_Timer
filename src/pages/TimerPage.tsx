@@ -216,6 +216,8 @@ import {
   applyTeacherCurrencyDeductionsInSettings,
   applyTeacherPenaltiesInSettings,
   applyTeacherCurrencyIncreaseInSettings,
+  cancelTeacherPenaltyInSettings,
+  getCancellableTeacherPenalties,
   createAuctionItemTemplate,
   CURRENCY_BALANCE_MAX,
   CURRENCY_BALANCE_STEP,
@@ -7476,6 +7478,58 @@ export default function TimerPage() {
     }
   };
 
+  const cancelTeacherPenalty = async (studentNumber: number, penaltyRequestId: string) => {
+    if (currencyDeductionSavingRef.current || isReadOnlyDataMode) return;
+    currencyDeductionSavingRef.current = true;
+    setIsCurrencyDeductionSaving(true);
+    setCurrencyDeductionError('');
+    const requestId = `teacher-cancel-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const createdAt = new Date().toISOString();
+    try {
+      let savedValue: Record<string, unknown>;
+      if (!isSupabaseSettingsEnabled) {
+        const snapshot = loadStoredStudentPetSnapshot();
+        savedValue = cancelTeacherPenaltyInSettings({ ...snapshot }, { studentNumber, penaltyRequestId, createdAt }).value;
+        const stored = storeStudentPetSnapshot({
+          ...snapshot,
+          currencyBalances: normalizeCurrencyBalances(savedValue.currencyBalances),
+          currencyHistory: normalizeCurrencyHistory(savedValue.currencyHistory),
+          studentEconomy: normalizeStudentEconomyStates(savedValue.studentEconomy),
+          studentLife: normalizeCurrentStudentLifeState(savedValue.studentLife),
+        });
+        if (!stored) {
+          reportSaveFailure('settings', 'storage');
+          throw new Error('LOCAL_PENALTY_CANCEL_SAVE_FAILED');
+        }
+        savedValue = { ...loadStoredStudentPetSnapshot() };
+      } else {
+        isSharedSettingsSavePendingRef.current = true;
+        const saved = await executeStorageCommand({ requestId, action: 'teacher.penalty.cancel', payload: { studentNumber, penaltyRequestId } });
+        if (saved.value) lastSharedSettingsUpdatedAtRef.current = saved.updatedAt;
+        if (!saved.value) return;
+        savedValue = saved.value;
+      }
+      const savedBalances = normalizeCurrencyBalances(savedValue.currencyBalances);
+      commitCurrencyState(savedBalances, normalizeCurrencyHistory(savedValue.currencyHistory));
+      setStudentEconomyStates(normalizeStudentEconomyStates(savedValue.studentEconomy));
+      setStudentLife(normalizeCurrentStudentLifeState(savedValue.studentLife));
+      setCurrencyBalanceInput(String(savedBalances[String(studentNumber)] ?? 0));
+      setCurrencyAdjustmentSummary(null);
+    } catch (error) {
+      const code = error instanceof StorageCommandError ? error.serverCode : error instanceof Error ? error.message : '';
+      setCurrencyDeductionError(
+        code === 'TEACHER_PENALTY_NOT_FOUND' ? '이미 취소했거나 찾을 수 없는 벌금이에요. 기록을 확인해 주세요.'
+          : code === 'CURRENCY_BALANCE_LIMIT' ? '돌려주면 고마 한도를 넘어서 취소하지 않았어요.'
+            : isSupabaseSettingsEnabled ? teacherCurrencySaveErrorMessage(error)
+              : '벌금 취소를 저장하지 못했어요. 잔액을 확인하고 다시 시도해 주세요.',
+      );
+    } finally {
+      isSharedSettingsSavePendingRef.current = false;
+      currencyDeductionSavingRef.current = false;
+      setIsCurrencyDeductionSaving(false);
+    }
+  };
+
   const adjustAllCurrencyBalances = (delta: number) => {
     if (isSupabaseSettingsEnabled) {
       queueCurrencyClick({ target: 'all', key: 'all', studentNumbers: CURRENCY_STUDENT_NUMBERS, delta });
@@ -8681,6 +8735,15 @@ export default function TimerPage() {
   const selectedCurrencyGroupCount = CURRENCY_STUDENT_NUMBERS.filter((studentNumber) =>
     currencyGroupStudentNumbers.includes(studentNumber),
   ).length;
+  const cancellableCurrencyPenalties = currencyAdjustmentTarget === 'student' && editingCurrencyNumber !== null
+    ? getCancellableTeacherPenalties({ currencyHistory, studentEconomy: studentEconomyStates }, editingCurrencyNumber).slice(0, 3)
+    : [];
+  const formatPenaltyDate = (createdAt: string) => {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(new Date(createdAt)).map(part => [part.type, part.value]));
+    return `${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
+  };
   const currencyDeductionForm = isCurrencyDeductionVisible ? (
     <fieldset disabled={isCurrencyDeductionSaving} id="currency-deduction-setting" className="mt-1.5 rounded-[0.9rem] border border-[#E4C99F] bg-[#FFF9EE] p-2">
       {currencyAdjustmentTarget === 'group' && <p className="mb-2 text-sm font-bold">선택한 학생 {selectedCurrencyGroupCount}명에게 각각 차감</p>}
@@ -8730,6 +8793,24 @@ export default function TimerPage() {
       {!isCurrencyDeductionInvalid && currencyDeductionDeferredCount > 0 ? <p className="mt-2 text-sm text-[var(--teacher-warning)]" role="status">
         {currencyDeductionDeferredCount}명은 고마가 모자라 다음 주급에서 차감돼요.
       </p> : null}
+      {cancellableCurrencyPenalties.length > 0 && editingCurrencyNumber !== null ? (
+        <ul className="mt-2 space-y-1 border-t border-[#E4C99F] pt-2" aria-label={`${editingCurrencyNumber}번 최근 벌금`}>
+          {cancellableCurrencyPenalties.map(penalty => (
+            <li key={penalty.penaltyRequestId} className="flex items-center gap-2 text-[0.8rem] font-bold text-[#765538]">
+              <span className="min-w-0 flex-1 font-mono">
+                {formatPenaltyDate(penalty.createdAt)} 벌금 −{formatCurrencyAmount(penalty.amount)}
+              </span>
+              <button
+                type="button"
+                onClick={() => void cancelTeacherPenalty(editingCurrencyNumber, penalty.penaltyRequestId)}
+                className="min-h-11 shrink-0 rounded-[0.7rem] border border-[#8B4D2D] bg-white px-3 text-[0.78rem] font-black text-[#8B4D2D] transition-colors hover:bg-[#FFF3DE] disabled:cursor-not-allowed disabled:text-[#C8B7AA]"
+              >
+                벌금 취소
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {currencyDeductionError ? (
         <p className="mt-2 text-center text-[0.76rem] font-bold text-[#A34F45]" role="alert">{currencyDeductionError}</p>
       ) : null}

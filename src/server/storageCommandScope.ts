@@ -99,6 +99,9 @@ export const storageCommandScope = (action: string, payload: unknown, session: D
       money(target); add({ path: '/studentEconomy', students: target.length ? target : allStudents }); target.forEach(number => mail(number));
       // 벌금 뒤 감당 못 하는 입찰은 취소되므로 경매 입찰을 읽고 쓴다.
       auction.forEach(name => field(name));
+    } else if (action === 'teacher.penalty.cancel') {
+      // 환급, 차감 대기 삭제, 차감 편지 회수를 한 학생 범위에서만 한다.
+      money(target); add({ path: '/studentEconomy', students: target }); target.forEach(number => mail(number));
     } else if (action === 'teacher.role.result') {
       field('classroomRoleMission'); money(target); target.forEach(number => mail(number));
       // 벌금 대기와 입찰 취소를 쓰므로 학생 경제 상태와 경매 항목도 읽고 쓴다.
