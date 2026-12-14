@@ -160,3 +160,53 @@ test('학생 저장 함수는 보기 전용에서 성공을 가장하지 않고 
     await server.close();
   }
 });
+
+test('기부 응답이 멈추면 기부를 다시 보내지 않고 처리 기록만 확인한다', async context => {
+  const { createServer } = await import('vite');
+  const server = await createServer({
+    configFile: false, envDir: false, logLevel: 'silent',
+    server: { middlewareMode: true, watch: null },
+    define: {
+      'import.meta.env.PROD': 'true',
+      'import.meta.env.VITE_SUPABASE_URL': JSON.stringify('https://fake.invalid'),
+      'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify('test-only'),
+    },
+  });
+  try {
+    const client = await server.ssrLoadModule('/src/lib/supabaseSettings.ts') as typeof import('./supabaseSettings.js');
+    const progress = await server.ssrLoadModule('/src/lib/saveProgress.ts') as typeof import('./saveProgress.js');
+    const schedule = globalThis.setTimeout;
+    const deadlines: number[] = [];
+    context.mock.method(globalThis, 'setTimeout', (callback: () => void, delay: number) => {
+      deadlines.push(delay);
+      return schedule(callback, 5);
+    });
+    const result = { donatedAmount: 6, balance: 94, totalAmount: 6, targetAmount: 500, completed: false };
+    const requests: unknown[] = [];
+    let scenario = '';
+    context.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+      assert.equal(url, '/api/class-donation');
+      requests.push(JSON.parse(String(init.body)));
+      if (scenario === 'rejected') return Response.json({ error: 'CLASS_DONATION_COMPLETED' }, { status: 400 });
+      if (scenario === 'success') return Response.json(result);
+      if (requests.length === 2 && scenario !== 'stalled') {
+        return Response.json(scenario === 'unknown' ? null : scenario === 'wrong' ? { ...result, donatedAmount: 7 } : result);
+      }
+      if (scenario === 'body') return new Response(new ReadableStream());
+      return new Promise<Response>(() => {});
+    });
+    for (scenario of ['stalled', 'body', 'unknown', 'wrong', 'success', 'rejected']) {
+      requests.length = deadlines.length = 0;
+      const save = client.donateToClassGoal(7, 6, 'donation-test');
+      if (scenario === 'body' || scenario === 'success') assert.deepEqual(await save, result);
+      else await assert.rejects(save);
+      assert.equal(progress.getSaveProgress(), false);
+      const command = { protocolVersion: 2, studentNumber: 7, requestId: 'donation-test' };
+      const single = scenario === 'success' || scenario === 'rejected';
+      assert.deepEqual(deadlines, single ? [12000] : [12000, 4000]);
+      assert.deepEqual(requests, [{ ...command, amount: 6 }, ...single ? [] : [{ ...command, receiptOnly: true }]]);
+    }
+  } finally {
+    await server.close();
+  }
+});

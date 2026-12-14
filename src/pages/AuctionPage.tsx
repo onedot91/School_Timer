@@ -632,7 +632,8 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
   const statusReturnFocusRef = useRef<HTMLElement>(null);
   const donationDialogRef = useRef<HTMLDivElement>(null);
   const donationTriggerRef = useRef<HTMLButtonElement>(null);
-  const donationRequestIdRef = useRef('');
+  const pendingDonationRef = useRef<{ requestId: string; amount: number } | null>(null);
+  const donatingRef = useRef(false);
   const shouldReturnStatusFocusRef = useRef(false);
   const pageScrollRef = useRef<HTMLDivElement>(null);
   const unavailableFeatureTriggerRef = useRef<HTMLElement>(null);
@@ -1262,7 +1263,7 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
       return true;
     } catch (error) {
       console.error('Failed to feed student pet.', error);
-      await refreshAuctionState();
+      void refreshAuctionState();
       return false;
     } finally {
       setIsPetSaving(false);
@@ -1717,7 +1718,15 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
       scheduledRefresh = undefined;
       isRefreshing = true;
       try {
-        if (document.visibilityState === 'visible' && navigator.onLine) await refreshAuctionState();
+        if (document.visibilityState !== 'visible') return;
+        if (!navigator.onLine && isSupabaseSettingsEnabled) {
+          if (!hasLoadedSharedSettingsRef.current && !(hasLoadedOverviewRef.current && activeStudentView === 'overview')) {
+            setHasSettingsLoadError(true);
+            setIsLoading(false);
+          }
+          return;
+        }
+        await refreshAuctionState();
       } finally {
         isRefreshing = false;
         if (isActive) scheduledRefresh = window.setTimeout(() => {
@@ -2065,7 +2074,7 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
       if (!isSupabaseSettingsEnabled && error instanceof Error && error.message === 'AUCTION_BID_LOCAL_SAVE_FAILED') reportSaveFailure('auction', 'storage', studentNumber);
       console.error('Failed to submit auction bid.', error);
       if (!offerPendingBidRecovery(item.id)) showStatusMessage(getAuctionBidErrorMessage(error));
-      await refreshAuctionState();
+      void refreshAuctionState();
     } finally {
       setIsSubmittingItemId(null);
     }
@@ -2120,23 +2129,26 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
       showStatusMessage(CLASS_PREP_BLOCKED_MESSAGE);
       return;
     }
-    setDonationAmountDraft('');
-    setDonationError('');
-    donationRequestIdRef.current = `class-donation-${studentNumber}-${createBrowserRequestId()}`;
+    const pending = pendingDonationRef.current;
+    setDonationAmountDraft(pending ? String(pending.amount) : '');
+    if (!pending) setDonationError('');
     setIsDonationOpen(true);
   };
 
   const confirmDonation = async () => {
-    if (!isDonationAmountValid || isDonating) return;
+    if ((!isDonationAmountValid && !pendingDonationRef.current) || donatingRef.current) return;
     if (isClassPrepBlocking) {
       setDonationError(CLASS_PREP_BLOCKED_MESSAGE);
       return;
     }
+    donatingRef.current = true;
     setIsDonating(true);
+    setDonationError('');
     try {
-      const requestId = donationRequestIdRef.current;
+      const requestId = pendingDonationRef.current?.requestId ?? `class-donation-${studentNumber}-${createBrowserRequestId()}`;
       let result;
       if (isSupabaseSettingsEnabled) {
+        pendingDonationRef.current = { requestId, amount: donationAmount };
         result = await donateToClassGoal(studentNumber, donationAmount, requestId);
       } else {
         const createdAt = new Date().toISOString();
@@ -2184,15 +2196,28 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
         setClassDonation((previous) => ({ ...previous, targetAmount: result.targetAmount, totalAmount: result.totalAmount }));
       }
       setIsDonationOpen(false);
-      donationRequestIdRef.current = '';
+      pendingDonationRef.current = null;
       showSuccessToast(`${formatCurrency(result.donatedAmount)}를 기부했어요.`);
-      await refreshAuctionState();
     } catch (error) {
-      console.error('Failed to donate to class goal.', error);
-      setDonationError('처리 결과를 확인하지 못했습니다. 같은 요청으로 다시 시도해 주세요.');
-      await refreshAuctionState();
+      const code = error instanceof Error ? Reflect.get(error, 'serverCode') : undefined;
+      if (error instanceof Error && Reflect.get(error, 'status') === 400) {
+        pendingDonationRef.current = null;
+        setDonationError(code === 'INSUFFICIENT_AVAILABLE_CURRENCY' ? '쓸 수 있는 고마가 부족해요.'
+          : code === 'CLASS_DONATION_COMPLETED' ? '목표를 다 채웠어요.'
+          : code === 'CLASS_DONATION_DISABLED' ? '지금은 기부할 수 없어요.'
+          : '기부할 금액을 다시 확인해 주세요.');
+      } else {
+        setDonationError('기부 결과를 확인하지 못했어요. 다시 시도해 주세요.');
+      }
     } finally {
+      donatingRef.current = false;
       setIsDonating(false);
+      if (isSupabaseSettingsEnabled) {
+        invalidateSharedSettingsCache();
+        markSaveRefreshPending(studentNumber);
+        sharedSettingsUpdatedAtRef.current = null;
+        void refreshAuctionState({ forceFull: true });
+      }
     }
   };
 
@@ -2881,6 +2906,7 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
                   value={donationAmountDraft}
                   onChange={(event) => setDonationAmountDraft(event.target.value.replace(/\D/g, ''))}
                   disabled={isDonating}
+                  readOnly={pendingDonationRef.current !== null}
                   placeholder="금액 입력"
                   className="h-full min-w-0 bg-transparent text-center font-mono text-[length:var(--type-heading)] font-black text-[var(--apple-text-primary)] outline-none placeholder:font-sans placeholder:text-[length:var(--type-body)] placeholder:text-[var(--apple-text-tertiary)]"
                   autoFocus
@@ -2892,13 +2918,13 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
             <p className="mt-2 text-right text-[length:var(--type-label)] font-extrabold text-[var(--apple-text-tertiary)]">
               기부 후 {formatCurrency(Math.max(0, availableBalance - (isDonationAmountValid ? donationAmount : 0)))}
             </p>
-            {!isDonationAmountValid && donationAmountDraft !== '' ? (
+            {!donationError && !isDonationAmountValid && donationAmountDraft !== '' ? (
               <p className="mt-2 text-[length:var(--type-label)] font-extrabold text-[var(--student-warning)]">
                 1 이상 {formatCurrency(maximumDonation)} 이하로 입력해 주세요.
               </p>
             ) : null}
             {donationError ? (
-              <p className="mt-2 text-[length:var(--type-label)] font-extrabold text-[var(--student-warning)]">{donationError}</p>
+              <p role="alert" className="mt-2 text-[length:var(--type-label)] font-extrabold text-[var(--student-warning)]">{donationError}</p>
             ) : null}
             <div className="mt-4 grid grid-cols-2 gap-3">
               <button
@@ -2912,10 +2938,10 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
               <button
                 type="button"
                 onClick={() => void confirmDonation()}
-                disabled={!isDonationAmountValid || isDonating}
+                disabled={(!isDonationAmountValid && !pendingDonationRef.current) || isDonating}
                 className="h-12 rounded-[0.9rem] bg-[var(--apple-accent)] font-extrabold text-white disabled:cursor-not-allowed disabled:bg-[#C9D4CD]"
               >
-                <StableLabel busy={isDonating} busyLabel="처리 중..." label={'기부하기'} />
+                <StableLabel busy={isDonating} busyLabel="처리 중..." label={pendingDonationRef.current ? '다시 시도' : '기부하기'} />
               </button>
             </div>
           </div>

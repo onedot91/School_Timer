@@ -113,3 +113,12 @@ test('입찰은 서버 저장 확인 직후 반영하고 전체 조회는 백그
   assert.match(bid, /void refreshAuctionState\(\{ forceFull: true \}\)/);
   assert.doesNotMatch(bid, /await refreshAuctionState/);
 });
+
+test('기부 결과가 나오면 후속 조회를 기다리지 않고 잠금을 풀고 미확인 요청은 유지한다', async () => {
+  const source = await readFile(new URL('../pages/AuctionPage.tsx', import.meta.url), 'utf8');
+  const donation = source.slice(source.indexOf('const openDonation ='), source.indexOf('const retryPendingStudentEconomy ='));
+  assert.match(donation, /pendingDonationRef\.current\?\.requestId \?\?/);
+  assert.match(donation, /donatingRef\.current = true;[\s\S]*await donateToClassGoal/);
+  assert.match(donation, /finally \{\s*donatingRef\.current = false;\s*setIsDonating\(false\);[\s\S]*void refreshAuctionState\(\{ forceFull: true \}\)/);
+  assert.doesNotMatch(donation, /await refreshAuctionState/);
+});

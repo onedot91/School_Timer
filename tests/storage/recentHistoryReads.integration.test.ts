@@ -54,13 +54,16 @@ test('real PostgreSQL: recent-history change reads match the previous responses 
         entry(`recent-${s}`, s, recent),
       ]])),
       studentEconomy: Object.fromEntries(students.map(s => [s, { note: `합성 ${s}` }])),
+      studentLife: { letters: [{ id: 'mail-1', recipient: 5, content: '합성' }, { id: 'mail-2', recipient: 3, content: '합성' }] },
       retained: 'synthetic untouched data',
     };
     const encoded = splitStorageState(source);
     query(`insert into app_settings(id,value,updated_at) values('school-timer-main',${json(source)},${literal(old)});
       select storage_set_maintenance(true);
       select storage_bootstrap(${literal(old)},${json(source)},${json(encoded.resources)},${json(encoded.wallets)},${json(encoded.history)});
-      select storage_set_maintenance(false,true);`);
+      select storage_set_maintenance(false,true);
+      update storage_resources set deleted=true, revision=revision+1 where resource_key='/studentLife/letters/@mail-2';`);
+    assert.equal(query('select count(*) from storage_resources where deleted'), '1');
 
     const scope = { resources: [{ path: '/studentEconomy', students: [5] }], wallets: [5], history: [5], writeResources: [], writeWallets: [] };
     const responses = () => {
@@ -72,6 +75,9 @@ test('real PostgreSQL: recent-history change reads match the previous responses 
         full,
         changed: JSON.parse(query(`select storage_load_scope_changes(${json(scope)},${json(studentKnown)})`)) as unknown,
         teacherFull,
+        unchanged: JSON.parse(query(`select storage_load_teacher_changes_v2(${json(teacherFull.manifest)})`)) as unknown,
+        allChanged: JSON.parse(query("select storage_load_teacher_changes_v2('{}')")) as unknown,
+        mixed: JSON.parse(query(`select storage_load_teacher_changes_v2(${json({ ...teacherKnown, 'resource:studentLife': 'stale' })})`)) as unknown,
         teacherChanged: JSON.parse(query(`select storage_load_teacher_changes_v2(${json(teacherKnown)})`)) as unknown,
         commandSnapshot: JSON.parse(query(`select storage_load_scope(${json(scope)})`)) as unknown,
       };
@@ -111,6 +117,27 @@ test('real PostgreSQL: recent-history change reads match the previous responses 
     for (const role of ['anon', 'authenticated', 'service_role']) {
       assert.equal(query(`select has_function_privilege('${role}','storage_load_scope_recent_history(jsonb,timestamptz)','execute');`), 'f');
     }
+
+    const teacherPrivileges = () => query("select proacl from pg_proc where oid='storage_load_teacher_changes_v2(jsonb)'::regprocedure");
+    const privileges = teacherPrivileges();
+    await sqlFile('storage_teacher_category_reads.sql');
+    assert.equal(teacherPrivileges(), privileges);
+    // Resource rows are keyed, and the codec orders array members by value.order and resource_key.
+    const byKey = (result: ReturnType<typeof responses>) => Object.fromEntries(Object.entries(result).map(([name, row]) => {
+      const snapshot = Reflect.get(Object(row), 'snapshot');
+      if (snapshot && Array.isArray(snapshot.resources)) {
+        snapshot.resources.sort((a: { resource_key: string }, b: { resource_key: string }) => a.resource_key.localeCompare(b.resource_key));
+        snapshot.deletedKeys?.sort();
+      }
+      return [name, row];
+    }));
+    assert.deepEqual(byKey(sorted(responses()) as ReturnType<typeof responses>), byKey(structuredClone(before)), 'Teacher categories keep all fields, order bounds, revisions and tombstones');
+    const optimized = contracts();
+    await sqlFile('storage_teacher_category_reads.sql');
+    assert.equal(contracts(), optimized);
+    await sqlFile('storage_teacher_category_reads_rollback.sql');
+    assert.equal(contracts(), applied);
+    assert.deepEqual(sorted(responses()), before);
 
     await sqlFile('storage_recent_history_reads_rollback.sql');
     assert.deepEqual(bodies(), production);

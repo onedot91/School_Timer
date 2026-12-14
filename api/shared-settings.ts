@@ -670,6 +670,11 @@ export default async function handler(request: ApiRequest, response: ApiResponse
         code: /^(STORAGE_[A-Z0-9_]{1,64}|SHARED_SETTINGS_READ_HTTP_[0-9]{3})$/.test(message) ? message : 'SHARED_SETTINGS_READ_FAILED',
         elapsedMs: Date.now() - startedAt,
       });
+      // A full classroom retrying immediately keeps exhausted database connections busy.
+      if (error instanceof Error && (error.name === 'TimeoutError' || message === 'STORAGE_DATABASE_TIMEOUT'
+        || message === 'STORAGE_DATABASE_HTTP_503' || message === 'SHARED_SETTINGS_READ_HTTP_503')) {
+        response.setHeader('Retry-After', '5');
+      }
       response.status(502).json({ error: 'SHARED_SETTINGS_READ_FAILED' });
     }
     return;

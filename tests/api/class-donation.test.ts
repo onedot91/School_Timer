@@ -53,3 +53,18 @@ test('donation returns only safe expected business and maintenance errors', asyn
   assert.equal((await run(body, () => Response.json({ message: 'STORAGE_MAINTENANCE' }, { status: 400 }))).status, 503);
   assert.deepEqual((await run(body, () => Response.json({ message: 'private content should never be returned' }, { status: 400 }))).body, { error: 'CLASS_DONATION_FAILED' });
 });
+
+test('기부 확인은 본인의 기부 영수증만 조회하며 새로 차감하지 않는다', async () => {
+  const body = { protocolVersion: 2, studentNumber: 7, requestId: 'receipt-test', receiptOnly: true };
+  const result = { donatedAmount: 6, balance: 94, totalAmount: 6, targetAmount: 500, completed: false };
+  const receipt = { found: true, action: 'class_donation', payloadHash: 'test', committedAt: new Date().toISOString(), result };
+  assert.deepEqual(await run(body, (url, payload) => {
+    assert.ok(url.endsWith('/rpc/storage_get_receipt'));
+    assert.deepEqual(payload, { p_actor_key: 'student:7', p_request_id: body.requestId });
+    return Response.json(receipt);
+  }), { status: 200, body: result, calls: 1 });
+  for (const other of [{ found: false }, { ...receipt, action: 'another_action' }]) {
+    assert.deepEqual(await run(body, () => Response.json(other)), { status: 200, body: null, calls: 1 });
+  }
+  assert.equal((await run(body, () => Response.json(receipt), 8)).status, 403);
+});

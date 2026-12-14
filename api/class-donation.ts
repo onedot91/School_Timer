@@ -1,5 +1,6 @@
 import { createClassDonationThankYouLetter, parseClassDonationResult } from '../src/lib/classDonation.js';
 import { normalizeStudentLifeState } from '../src/lib/studentLife.js';
+import { getStorageReceipt } from '../src/server/storageV2Repository.js';
 import { getDeviceSession, type RequestHeaders } from '../src/server/deviceSession.js';
 import { isCrossSiteRequest } from '../src/server/requestRateLimit.js';
 
@@ -26,10 +27,11 @@ export default async function handler(request: ApiRequest, response: ApiResponse
   catch { return void response.status(400).json({ error: 'INVALID_BODY' }); }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return void response.status(400).json({ error: 'INVALID_BODY' });
   const requestedStudent: unknown = Reflect.get(body, 'studentNumber');
+  const receiptOnly = Reflect.get(body, 'receiptOnly');
   const amount: unknown = Reflect.get(body, 'amount');
   const requestId: unknown = Reflect.get(body, 'requestId');
   if (typeof requestedStudent !== 'number' || !Number.isInteger(requestedStudent) || requestedStudent < 1 || requestedStudent > 23
-    || typeof amount !== 'number' || !Number.isInteger(amount) || amount < 1 || amount > 999999
+    || (receiptOnly !== undefined && receiptOnly !== true)
     || typeof requestId !== 'string' || !requestId.trim() || requestId.length > 100) {
     return void response.status(400).json({ error: 'INVALID_CLASS_DONATION' });
   }
@@ -37,6 +39,18 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     return void response.status(403).json({ error: 'STUDENT_NUMBER_MISMATCH' });
   }
   if (Reflect.get(body, 'protocolVersion') !== 2) return void response.status(409).json({ error: 'LEGACY_CLIENT_UPDATE_REQUIRED' });
+  if (receiptOnly === true) {
+    try {
+      const receipt = await getStorageReceipt({ url: url.replace(/\/$/, ''), key }, `student:${requestedStudent}`, requestId);
+      const result = receipt.found && receipt.action === 'class_donation' ? parseClassDonationResult(receipt.result) : null;
+      return void response.status(200).json(result);
+    } catch {
+      return void response.status(502).json({ error: 'CLASS_DONATION_FAILED' });
+    }
+  }
+  if (typeof amount !== 'number' || !Number.isInteger(amount) || amount < 1 || amount > 999999) {
+    return void response.status(400).json({ error: 'INVALID_CLASS_DONATION' });
+  }
   const letter = createClassDonationThankYouLetter(normalizeStudentLifeState(null), {
     studentNumber: requestedStudent, donatedAmount: amount, requestId, createdAt: new Date().toISOString(),
   }).letters[0];

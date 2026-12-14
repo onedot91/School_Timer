@@ -1782,6 +1782,13 @@ test('공유 설정 전송은 불확실한 저장을 한 번만 적용하고 조
     };
     assert.equal(await client.loadSharedSettingsUpdatedAt(), 'metadata-recovered');
     assert.equal(metadataCalls, 2);
+    let overloadReads = 0;
+    globalThis.fetch = async () => {
+      overloadReads++;
+      return Response.json({ error: 'SHARED_SETTINGS_READ_FAILED' }, { status: 502, headers: { 'Retry-After': '5' } });
+    };
+    await assert.rejects(client.loadSharedSettingsRow(), { retryAfterMs: 5000 });
+    assert.equal(overloadReads, 1, 'DB 시간 초과 때 즉시 전체 조회를 반복하지 않는다');
     let stalledReads = 0;
     globalThis.fetch = async () => { stalledReads += 1; return new Promise<Response>(() => {}); };
     delays.length = 0;
@@ -1806,8 +1813,12 @@ test('조회 실패 진단은 단계와 시간만 남기고 원문·학생 내�
       throw new DOMException('private-student-answer cookie=secret-token', 'TimeoutError');
     });
     const response = createResponse();
-    await handler({ method: 'GET', headers: studentHeaders(1) }, response.response);
+    const headers = new Map<string, string>();
+    await handler({ method: 'GET', headers: studentHeaders(1) }, {
+      ...response.response, setHeader: (name, value) => { headers.set(name, value); },
+    });
     assert.equal(response.result().statusCode, 502);
+    assert.equal(headers.get('Retry-After'), '5');
     assert.equal(log.mock.callCount(), 1);
     const fields: unknown = log.mock.calls[0].arguments[1];
     assert.ok(fields && typeof fields === 'object');

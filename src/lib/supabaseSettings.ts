@@ -99,8 +99,10 @@ const supabase = isSupabaseSettingsEnabled && !useServerProxy
   ? createClient(supabaseUrl, supabaseAnonKey)
   : null;
 
-const fetchJsonOnce = async (input: string, init?: RequestInit) => {
-  const requestTimeoutMs = !init?.method || init.method === 'GET' ? 12_000 : 45_000;
+const fetchJsonOnce = async (
+  input: string, init?: RequestInit,
+  requestTimeoutMs = !init?.method || init.method === 'GET' ? 12_000 : 45_000,
+) => {
   const controller = new AbortController();
   const abort = () => controller.abort(init?.signal?.reason);
   init?.signal?.addEventListener('abort', abort, { once: true });
@@ -529,11 +531,26 @@ export const donateToClassGoal = async (
     if (!isSupabaseSettingsEnabled) throw new Error('CLASS_DONATION_NOT_CONFIGURED');
     if (isReadOnlyDataMode) throw new Error('READ_ONLY_DATA_MODE');
     if (useServerProxy) {
-      return parseClassDonationResult(await fetchJson('/api/class-donation', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ protocolVersion: 2, studentNumber, amount, requestId }),
-      }));
+      const command = { protocolVersion: 2, studentNumber, requestId };
+      const send = async (receiptOnly: boolean) => {
+        const result = parseClassDonationResult(await fetchJsonOnce('/api/class-donation', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(receiptOnly ? { ...command, receiptOnly: true } : { ...command, amount }),
+        }, receiptOnly ? 4_000 : 12_000));
+        if (result.donatedAmount !== amount) throw new Error('CLASS_DONATION_INVALID_RESPONSE');
+        return result;
+      };
+      try {
+        return await send(false);
+      } catch (error) {
+        const status = error instanceof Error ? Reflect.get(error, 'status') : undefined;
+        if (status && status !== 408 && status < 500) throw error;
+        // A dropped response can follow a committed debit. Only read its receipt.
+        const confirmed = await send(true).catch(() => null);
+        if (confirmed) return confirmed;
+        throw error;
+      }
     }
     if (!supabase) throw new Error('CLASS_DONATION_NOT_CONFIGURED');
     const { data, error } = await supabase.rpc('donate_to_class_goal', {
