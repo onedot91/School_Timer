@@ -4075,6 +4075,7 @@ export default function TimerPage() {
   const auctionItemsEditVersionRef = useRef(0);
   const [auctionItemsSaveStatus, setAuctionItemsSaveStatus] = useState<'idle' | 'pending' | 'saved' | 'error'>('idle');
   const [auctionItemsSaveErrorCode, setAuctionItemsSaveErrorCode] = useState('');
+  const [queuedRemoval, setQueuedRemoval] = useState<AuctionItem | null>(null);
   const [isRemovingAuctionItem, setIsRemovingAuctionItem] = useState(false);
   const [auctionBids, setAuctionBids] = useState<AuctionBids>(() => (
     isSupabaseSettingsEnabled
@@ -4571,6 +4572,12 @@ export default function TimerPage() {
       setSubjectCatalogEditCommitVersion((previous) => previous + 1);
     }
   }, [isSettingsOpen]);
+  useEffect(() => {
+    if ((!isSettingsOpen || settingsPanel !== 'missions') && isEditingAuctionMissionRef.current) {
+      isEditingAuctionMissionRef.current = false;
+      setAuctionMissionEditCommitVersion(previous => previous + 1);
+    }
+  }, [isSettingsOpen, settingsPanel]);
   const activeDrawCase =
     drawCases.find((caseState) => caseState.id === activeDrawCaseId) ??
     drawCases[0] ??
@@ -9927,6 +9934,30 @@ export default function TimerPage() {
   const isAuctionScheduleClosed = auctionVisibleDayCount === 0;
   const isAuctionConfigurationExpanded =
     !isAuctionScheduleClosed || temporaryVisibleAuctionItemIds.size > 0;
+  const auctionSaveBlocked = isSupabaseSettingsEnabled && hasUnsavedAuctionItemsRef.current && Boolean(teacherSettingsSaveError);
+  const removalUnconfirmed = isSupabaseSettingsEnabled && auctionItemsSaveStatus === 'error' && !hasUnsavedAuctionItemsRef.current;
+  const requestAuctionRemoval = (item: AuctionItem) => {
+    if (isRemovingAuctionItem || queuedRemoval || auctionSaveBlocked) return;
+    if (isSupabaseSettingsEnabled && (teacherSettingsSavingRef.current || hasUnsavedAuctionItemsRef.current)) {
+      setQueuedRemoval(item);
+      return;
+    }
+    removeAuctionItem(item.id);
+  };
+
+  useEffect(() => {
+    if (!queuedRemoval) return;
+    if (!isSettingsOpen || settingsPanel !== 'auction' || !isAuctionConfigurationExpanded
+      || teacherSettingsSaveError || !auctionItems.includes(queuedRemoval)) {
+      setQueuedRemoval(null);
+      return;
+    }
+    if (teacherSettingsSavingRef.current || hasUnsavedAuctionItemsRef.current) return;
+    setQueuedRemoval(null);
+    removeAuctionItem(queuedRemoval.id);
+  }, [queuedRemoval, isSettingsOpen, settingsPanel, isAuctionConfigurationExpanded, auctionItems,
+    teacherSettingsSaveError, teacherSettingsSaveVersion, auctionItemsSaveStatus, isTeacherSettingsRetrying]);
+
   const awardableAuctionItems = auctionItems.filter((item) => {
     const currentBid = auctionBids[item.id] ?? { amount: 0, bidder: null };
     return item.dayIndex < auctionVisibleDayCount && !auctionAwards[item.id] && currentBid.bidder !== null && currentBid.amount > 0;
@@ -11125,6 +11156,7 @@ export default function TimerPage() {
       teacherRefreshPendingRef.current = false;
       setTeacherRefreshPending(false);
       markSaveRefreshComplete(0, refreshVersion);
+      return Boolean(preserved);
     } catch { /* The receipt remains confirmed while a later display refresh is unavailable. */ }
   };
 
@@ -11320,20 +11352,34 @@ export default function TimerPage() {
             <h3 className="section-title">물품 설정 및 현황</h3>
             <SettingsStatusChip>등록 물품 {auctionItems.filter((item) => !isUnusedAuctionItem(item)).length}개</SettingsStatusChip>
             {isTodayAuctionUnregistered ? <SettingsStatusChip tone="urgent">오늘 미등록</SettingsStatusChip> : null}
-            <div className="status-slot flex flex-wrap items-center gap-2 text-[length:var(--type-body-sm)]" role="status" aria-live="polite">{auctionItemsSaveStatus !== 'idle' && <>
+            <div className="status-slot flex flex-wrap items-center gap-2 text-[length:var(--type-body-sm)]" role="status" aria-live="polite">{auctionSaveBlocked ? <>
+              <span>물품 저장 확인 후 삭제할 수 있습니다.</span>
+              <button type="button" className="min-h-11 rounded-full border px-4 font-bold" disabled={isTeacherSettingsRetrying}
+                onClick={() => void retryTeacherSettingsSave()}>
+                {isTeacherSettingsRetrying ? '확인 중…' : teacherSettingsConflict ? '내 변경 저장' : '저장 다시 확인'}
+              </button>
+            </> : queuedRemoval ? <>
+              <span>저장 후 삭제 대기 중…</span>
+              <button type="button" className="min-h-11 rounded-full border px-4 font-bold" onClick={() => setQueuedRemoval(null)}>삭제 취소</button>
+            </> : auctionItemsSaveStatus !== 'idle' && <>
               <span>{auctionItemsSaveStatus === 'error'
                 ? auctionItemsSaveErrorCode === 'AUCTION_ITEM_NOT_REMOVABLE'
                   ? '서버에 없는 물품이거나 마지막 물품이라 삭제할 수 없습니다. 물품 목록을 확인해 주세요.'
+                  : removalUnconfirmed ? `삭제 확인 불가 (${auctionItemsSaveErrorCode}). 목록을 확인해 주세요.`
                   : `물품 저장 확인 불가 (${auctionItemsSaveErrorCode}). 다시 저장해 주세요.`
                 : isRemovingAuctionItem ? '삭제 중…' : auctionItemsSaveStatus === 'pending' ? '저장 중…' : '저장됨'}</span>
               {auctionItemsSaveStatus === 'error' && <button type="button" className="min-h-11 rounded-full border px-4 font-bold" onClick={() => {
-                if (auctionItemsSaveErrorCode === 'AUCTION_ITEM_NOT_REMOVABLE') {
-                  void refreshTeacherSavedState();
+                if (removalUnconfirmed) {
+                  void refreshTeacherSavedState().then(refreshed => {
+                    if (refreshed && !hasUnsavedAuctionItemsRef.current && !isEditingAuctionItemRef.current) {
+                      setAuctionItemsSaveStatus(status => status === 'error' ? 'idle' : status);
+                    }
+                  });
                   return;
                 }
                 setAuctionItemsSaveStatus('pending');
                 setAuctionItemEditCommitVersion(previous => previous + 1);
-              }}>{auctionItemsSaveErrorCode === 'AUCTION_ITEM_NOT_REMOVABLE' ? '목록 확인' : '다시 저장'}</button>}
+              }}>{removalUnconfirmed ? '목록 확인' : '다시 저장'}</button>}
             </>}</div>
           </>
         )}
@@ -11478,8 +11524,7 @@ export default function TimerPage() {
                     const isTemporarilyVisible = !isPublic && temporaryVisibleAuctionItemIds.has(item.id);
                     const isVisibleInSettings = isPublic || isTemporarilyVisible;
                     const canAward = isPublic && !award && currentBid.bidder !== null && currentBid.amount > 0;
-                    const removalPending = isSupabaseSettingsEnabled && (!sharedSettingsHydratedRef.current
-                      || teacherSettingsSavingRef.current || hasUnsavedAuctionItemsRef.current || isRemovingAuctionItem);
+                    const removalPending = !isTeacherSettingsHydrated || auctionSaveBlocked || isRemovingAuctionItem || queuedRemoval !== null;
                     const canRemoveItem = auctionItems.length > 1 && !removalPending;
                     const itemDisplayName = getAuctionItemDisplayName(item.name, item.dayIndex);
 
@@ -11519,7 +11564,7 @@ export default function TimerPage() {
                               />
                               <button
                                 type="button"
-                                onClick={() => removeAuctionItem(item.id)}
+                                onClick={() => requestAuctionRemoval(item)}
                                 disabled={!canRemoveItem}
                                 className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border bg-white text-[var(--teacher-text)] transition-colors hover:bg-white/80 disabled:cursor-not-allowed disabled:bg-white/60 disabled:text-[var(--teacher-text-secondary)]"
                                 style={{ borderColor: accent.border, color: canRemoveItem ? accent.chip : 'var(--teacher-text-secondary)' }}
@@ -11611,7 +11656,7 @@ export default function TimerPage() {
                             </div>
                             <button
                               type="button"
-                              onClick={() => removeAuctionItem(item.id)}
+                              onClick={() => requestAuctionRemoval(item)}
                               disabled={!canRemoveItem}
                               className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border bg-white text-[var(--teacher-text)] transition-colors hover:bg-white/80 disabled:cursor-not-allowed disabled:bg-white/60 disabled:text-[var(--teacher-text-secondary)]"
                               style={{ borderColor: accent.border, color: canRemoveItem ? accent.chip : 'var(--teacher-text-secondary)' }}

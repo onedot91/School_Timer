@@ -110,3 +110,73 @@ test('물품 삭제 불가는 정상 업무 거절이며 동시 저장 오류로
   assert.equal(classifySaveFailure(new StorageCommandError('AUCTION_ITEM_NOT_REMOVABLE', 409)), null);
   assert.equal(classifySaveFailure(new StorageCommandError('TEACHER_SETTING_CONFLICT', 409)), 'conflict');
 });
+
+const queueSource = transpileModule(source.slice(
+  source.indexOf('  const auctionSaveBlocked ='),
+  source.indexOf('  const awardableAuctionItems ='),
+) + '\nrequestAuctionRemoval;', { compilerOptions: { target: ScriptTarget.ES2022 } }).outputText;
+
+const queueFixture = () => {
+  const screen = fixture();
+  const item = screen.state.items[0];
+  const view = {
+    ...screen.state, auctionItems: screen.state.items, isSupabaseSettingsEnabled: true,
+    isSettingsOpen: true, settingsPanel: 'auction', isAuctionConfigurationExpanded: true,
+    isRemovingAuctionItem: false, teacherSettingsSaveError: '', teacherSettingsSaveVersion: 0,
+    auctionItemsSaveStatus: 'pending', isTeacherSettingsRetrying: false,
+    queuedRemoval: null as typeof item | null,
+  };
+  const render = () => {
+    let effect = () => {};
+    const request: unknown = runInNewContext(queueSource, {
+      ...view, useEffect: (callback: () => void) => { effect = callback; },
+      setQueuedRemoval: (value: typeof item | null) => { view.queuedRemoval = value; },
+      removeAuctionItem: (id: string) => { assert.equal(id, item.id); screen.remove(); },
+    });
+    effect();
+    return () => { if (typeof request !== 'function') throw new Error('Missing removal request'); request(item); };
+  };
+  return { ...screen, view, render };
+};
+
+test('저장 중 누른 삭제는 저장이 확인된 뒤 한 번만 실행한다', async () => {
+  for (const lock of ['hasUnsavedAuctionItemsRef', 'teacherSettingsSavingRef'] as const) {
+    const screen = queueFixture();
+    screen.view[lock].current = true;
+    screen.render()();
+    screen.render();
+    assert.equal(screen.requests.length, 0);
+    assert.ok(screen.view.queuedRemoval);
+    screen.view[lock].current = false;
+    screen.render();
+    screen.render();
+    assert.equal(screen.requests.length, 1);
+    assert.equal(screen.view.queuedRemoval, null);
+    await screen.finish();
+    assert.equal(screen.state.items[0].id, 'item-b');
+  }
+});
+
+test('저장 실패, 화면 이탈, 대상 변경 후에는 대기했던 물품을 삭제하지 않는다', () => {
+  for (const cause of ['error', 'closed', 'edited']) {
+    const screen = queueFixture();
+    screen.view.hasUnsavedAuctionItemsRef.current = true;
+    screen.render()();
+    assert.ok(screen.view.queuedRemoval);
+    if (cause === 'error') screen.view.teacherSettingsSaveError = '저장 확인 필요';
+    if (cause === 'closed') screen.view.isSettingsOpen = false;
+    if (cause === 'edited') screen.view.auctionItems = screen.view.auctionItems.map(item => ({ ...item, name: '변경' }));
+    screen.render();
+    assert.equal(screen.view.queuedRemoval, null);
+    screen.view.hasUnsavedAuctionItemsRef.current = false;
+    screen.view.teacherSettingsSaveError = '';
+    screen.view.isSettingsOpen = true;
+    screen.render();
+    assert.equal(screen.requests.length, 0);
+  }
+});
+
+test('두 삭제 버튼 모두 대기 처리를 사용하고 저장 오류는 설정 복구로 연결한다', () => {
+  assert.equal(source.match(/onClick=\{\(\) => requestAuctionRemoval\(item\)\}/g)?.length, 2);
+  assert.match(source.slice(source.indexOf('{auctionSaveBlocked ?'), source.indexOf('</> : queuedRemoval ?')), /retryTeacherSettingsSave\(\)/);
+});
