@@ -54,7 +54,19 @@ test('학생 변경 버전은 개인 저장만 재조회하고 캐시 무효화�
     metadata = { updatedAt: remoteTime };
     assert.equal(await client.loadSharedSettingsUpdatedAt(), remoteTime);
     assert.equal(lastUrl, '/api/shared-settings?metadata=1');
-    fail = true;
-    await assert.rejects(client.loadSharedSettingsUpdatedAt());
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: { getItem: () => '7' } } });
+    try {
+      let attempts = 0;
+      beforeMetadata = () => { attempts++; };
+      fail = true;
+      await assert.rejects(client.loadSharedSettingsUpdatedAt());
+      assert.equal(attempts, 1);
+      fail = false;
+      assert.equal(await client.loadSharedSettingsUpdatedAt(), remoteTime);
+    } finally {
+      if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+      else Reflect.deleteProperty(globalThis, 'window');
+    }
   } finally { await server.close(); }
 });

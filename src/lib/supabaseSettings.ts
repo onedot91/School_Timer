@@ -335,8 +335,10 @@ const fetchSharedSettingsUpdatedAt = async (context: StorageResponseContext): Pr
   if (!isSupabaseSettingsEnabled) return null;
   if (useServerProxy) {
     const readState = studentReadState;
+    // Student polling already schedules the next check with backoff after a failure.
+    const retryNetwork = context.actor === null || context.actor === '0';
     const result: unknown = await fetchJson(`/api/shared-settings?metadata=1${readState
-      ? `&scoped=1${readState.bidItems ? '&bidItems=1' : ''}${readState.marker ? `&knownReadMarker=${readState.marker}` : ''}` : ''}`, undefined, true);
+      ? `&scoped=1${readState.bidItems ? '&bidItems=1' : ''}${readState.marker ? `&knownReadMarker=${readState.marker}` : ''}` : ''}`, undefined, retryNetwork);
     if (!isStorageResponseContextCurrent(context)) throw new StorageResponseActorChangedError();
     if (!isStorageRecord(result) || (result.updatedAt !== null && typeof result.updatedAt !== 'string')) throw new Error('SHARED_SETTINGS_INVALID_RESPONSE');
     if (readState?.marker && result.unchanged === true && result.readMarker === readState.marker) {

@@ -17,7 +17,7 @@ const end = source.indexOf('\n  useEffect(', start + 1);
 assert.ok(start >= 0 && end > start);
 const effect = ts.transpile(source.slice(start, end), { target: ts.ScriptTarget.ES2022 });
 
-const fixture = (studentNumber = 1, loaded = true) => {
+const fixture = (studentNumber = 1, loaded = true, view = 'store-auction', lastPoll = { current: 0 }) => {
   let now = 0;
   let nextId = 0;
   let cleanup: (() => void) | undefined;
@@ -39,7 +39,7 @@ const fixture = (studentNumber = 1, loaded = true) => {
       setInterval: (callback: () => void, delay: number) => schedule(callback, delay, delay),
       clearInterval: (id: number) => timers.delete(id) },
     document, navigator, Date: { now: () => now },
-    studentNumber, isSupabaseSettingsEnabled: true, SAVE_RECOVERED_EVENT: 'save-recovered', activeStudentView: 'store-auction',
+    studentNumber, isSupabaseSettingsEnabled: true, SAVE_RECOVERED_EVENT: 'save-recovered', activeStudentView: view, nextSettingsPollAtRef: lastPoll, pendingFullSettingsRefreshRef: { current: false },
     isClassPrepLocked: false, CLASS_PREP_LOCKED_SYNC_INTERVAL_MS: 3_000,
     hasLoadedSharedSettingsRef: { current: loaded }, hasLoadedOverviewRef: { current: false },
     isStudentStoreView: () => true, STUDENT_SETTINGS_SYNC_INTERVAL_MS,
@@ -138,4 +138,22 @@ test('23명 최초 접속은 교사 조회 여유를 남겨 3초, 네트워크 �
     await Promise.all(screens.map(screen => screen.finish()));
     assert.ok(screens.every(screen => screen.timers.size === 0));
   }
+});
+
+test('일반 화면을 옮겨도 다음 조회 시각을 유지하고 경매는 즉시 확인한다', async () => {
+  const deadline = { current: 0 };
+  const first = fixture(1, true, 'missions', deadline);
+  await first.advance(0);
+  await first.finish();
+  first.stop();
+  const next = fixture(1, true, 'today-friend', deadline);
+  await next.advance(19_999);
+  assert.deepEqual(next.starts, []);
+  await next.advance(21_000);
+  assert.equal(next.starts.length, 1);
+  next.stop();
+  const auction = fixture(1, true, 'store-auction', deadline);
+  await auction.advance(0);
+  assert.deepEqual(auction.starts, [0]);
+  auction.stop();
 });

@@ -171,6 +171,26 @@ const parseMission = (value: unknown): TodayFriendStudentMission => {
   return { dateKey, studentNumber, partnerNumber, genre, question, submission, ...(typeof value.planningRevision === 'string' ? { planningRevision: value.planningRevision } : {}) };
 };
 
+const isOffline = () => globalThis.navigator?.onLine === false;
+
+const readTodayFriend = async (path: string): Promise<unknown> => {
+  const context = captureStorageResponseContext();
+  try {
+    return await request(path);
+  } catch (error) {
+    const transient = error instanceof TodayFriendClientError
+      ? (error.status === 500 && error.code === 'TODAY_FRIEND_REQUEST_FAILED')
+        || error.status === 502 || error.status === 504
+      : error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError');
+    const retryAfter = error instanceof TodayFriendClientError ? error.retryAfterMs ?? 0 : 0;
+    if (!transient || retryAfter > 3000 || isOffline()) throw error;
+    await new Promise(resolve => setTimeout(resolve, Math.max(750, retryAfter) + Math.random() * 1500));
+    if (!isStorageResponseContextCurrent(context)) throw new StorageResponseActorChangedError();
+    if (isOffline()) throw error;
+    return request(path);
+  }
+};
+
 export const loadStudentTodayFriendMission = async (
   studentNumber: number,
   dateKey: string,
@@ -179,7 +199,7 @@ export const loadStudentTodayFriendMission = async (
   if (weekday === 0 || weekday === 6) return null;
   if (!isTodayFriendStudentNumber(studentNumber)) return null;
   if (appDataMode === 'mock') return getTodayFriendStudentMission(prepareLocalState(dateKey), dateKey, studentNumber);
-  return parseMission(await request(`/api/today-friend?dateKey=${encodeURIComponent(dateKey)}&expectedStudentNumber=${studentNumber}`));
+  return parseMission(await readTodayFriend(`/api/today-friend?dateKey=${encodeURIComponent(dateKey)}&expectedStudentNumber=${studentNumber}`));
 };
 
 export const todayFriendSubmissionCommand = (input: {
@@ -252,7 +272,7 @@ export const submitStudentTodayFriendMission = async (input: {
 
 export const loadTeacherTodayFriendState = (dateKey: string): Promise<TodayFriendState> => teacherCache.load(dateKey, async () => {
   if (appDataMode === 'mock') return prepareLocalState(dateKey);
-  return parseTodayFriendState(await request(`/api/today-friend?teacher=1&dateKey=${encodeURIComponent(dateKey)}`));
+  return parseTodayFriendState(await readTodayFriend(`/api/today-friend?teacher=1&dateKey=${encodeURIComponent(dateKey)}`));
 });
 
 export const reviewStudentTodayFriendSubmission = async (input: {

@@ -643,6 +643,7 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
   const minimumSettingsUpdatedAtRef = useRef<string | null>(null);
   const isSharedSettingsRefreshInFlightRef = useRef(false);
   const pendingFullSettingsRefreshRef = useRef(false);
+  const nextSettingsPollAtRef = useRef(0);
   const settingsReadFailuresRef = useRef(0);
   const nextSettingsReadAtRef = useRef(0);
 
@@ -1557,8 +1558,8 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
       do {
         passes += 1;
         pendingFullSettingsRefreshRef.current = false;
+        let shouldLoadFull = shouldForceFull || !hasLoadedSharedSettingsRef.current || sharedSettingsUpdatedAtRef.current === null;
         try {
-          let shouldLoadFull = shouldForceFull || !hasLoadedSharedSettingsRef.current || sharedSettingsUpdatedAtRef.current === null;
           if (!shouldLoadFull) {
             const updatedAt = await loadSharedSettingsUpdatedAt();
             shouldLoadFull = shouldLoadFullStudentSettings(sharedSettingsUpdatedAtRef.current, updatedAt);
@@ -1611,7 +1612,8 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
         } catch (error) {
           settingsReadFailuresRef.current += 1;
           nextSettingsReadAtRef.current = Date.now() + studentSettingsRetryDelay(settingsReadFailuresRef.current, error);
-          pendingFullSettingsRefreshRef.current = true;
+          // A failed version check says nothing about whether the snapshot changed.
+          if (shouldLoadFull) pendingFullSettingsRefreshRef.current = true;
           setHasSettingsLoadError(true);
           console.error('Failed to load auction state from Supabase.', error);
           break;
@@ -1727,6 +1729,9 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
           return;
         }
         await refreshAuctionState();
+        if (isActive && hasLoadedSharedSettingsRef.current) {
+          nextSettingsPollAtRef.current = Date.now() + intervalMs;
+        }
       } finally {
         isRefreshing = false;
         if (isActive) scheduledRefresh = window.setTimeout(() => {
@@ -1737,7 +1742,10 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
     if (isSupabaseSettingsEnabled) {
       const delay = hasLoadedSharedSettingsRef.current || hasLoadedOverviewRef.current
         ? studentSettingsBurstDelay(studentNumber) : studentSettingsInitialDelay(studentNumber);
-      scheduledRefresh = window.setTimeout(() => { void refreshWhenVisible(); }, delay);
+      const remaining = hasLoadedSharedSettingsRef.current && !pendingFullSettingsRefreshRef.current
+        && !isClassPrepLocked && syncView !== 'store-auction'
+        ? Math.max(0, nextSettingsPollAtRef.current - Date.now()) : 0;
+      scheduledRefresh = window.setTimeout(() => { void refreshWhenVisible(); }, remaining + delay);
     } else void refreshWhenVisible();
     const refreshOnReturn = () => {
       if (document.visibilityState !== 'visible' || !navigator.onLine || isRefreshing) return;

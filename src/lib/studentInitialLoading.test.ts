@@ -18,7 +18,7 @@ const savedRow = { value: { currencyBalances: { 24: 321 }, currencyHistory: { 24
 const fixture = (read: () => Promise<unknown>, loaded = false, initialView = 'store') => {
   let now = 0;
   let activeView = initialView;
-  const state = { loading: !loaded, error: false, applied: [] as unknown[], reads: 0, metadataReads: 0, overviewReads: 0, snapshots: 0, accept: true };
+  const state = { loading: !loaded, error: false, applied: [] as unknown[], reads: 0, metadataReads: 0, failMetadata: false, overviewReads: 0, snapshots: 0, accept: true };
   const hasLoaded = { current: loaded };
   const hasOverview = { current: false };
   const lastUpdatedAt = { current: stamp as string | null };
@@ -40,7 +40,7 @@ const fixture = (read: () => Promise<unknown>, loaded = false, initialView = 'st
     setHasSettingsLoadError: (value: boolean) => { state.error = value; },
     loadSharedSettingsRow: () => { state.reads += 1; return read(); },
     loadStudentOverviewSettingsRow: () => { state.overviewReads += 1; return read(); },
-    loadSharedSettingsUpdatedAt: async () => { state.metadataReads += 1; return stamp; },
+    loadSharedSettingsUpdatedAt: async () => { state.metadataReads += 1; if (state.failMetadata) throw new Error('timeout'); return stamp; },
     shouldLoadFullStudentSettings,
     getSaveRefreshVersion: () => 0,
     isSaveRefreshVersionCurrent: () => true,
@@ -226,4 +226,18 @@ test('서버 Retry-After 동안 자동 요청은 대기하되 사용자 직접 �
   await screen.refresh(true);
   assert.equal(screen.state.reads, 2);
   assert.equal(screen.hasLoaded.current, true);
+});
+
+test('23명 변경 확인이 실패해도 다음 주기에 불필요한 전체 조회를 하지 않는다', async () => {
+  const screens = Array.from({ length: 23 }, () => fixture(async () => savedRow, true));
+  for (const screen of screens) {
+    screen.state.failMetadata = true;
+    await screen.refresh();
+    assert.equal(screen.state.error, true);
+    screen.advance(20_000);
+    screen.state.failMetadata = false;
+    await screen.refresh();
+    assert.equal(screen.state.error, false);
+  }
+  assert.equal(screens.reduce((sum, screen) => sum + screen.state.reads, 0), 0);
 });
