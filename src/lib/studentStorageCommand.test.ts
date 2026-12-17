@@ -385,7 +385,7 @@ test('일반 기록 복구는 영수증 조회 후 원래 ID와 내용으로만 
       calls.push('GET'); return Response.json({ status: 'unknown' });
     };
     const result = await runSaveRecoveryPass(17);
-    assert.equal(calls[0], 'GET');
+    assert.deepEqual(calls, ['GET', 'POST']);
     assert.equal(result.pending, 0);
     assert.equal(sent.length, 1);
     assert.equal(sent[0].requestId, id);

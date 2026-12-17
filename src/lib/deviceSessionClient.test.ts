@@ -71,3 +71,28 @@ test('기기 등록 거절은 서버 오류 코드를 전달한다', async (t) =
     error instanceof DeviceSessionRequestError && error.status === 403 && error.code === 'CLASS_CODE_REQUIRED'
   ));
 });
+
+test('23대의 일시적 인증 조회 오류는 한 번만 분산 재시도한다', async t => {
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (++calls <= 23) return new Response(null, { status: 503 });
+    return Response.json({ role: 'student', studentNumber: 1 });
+  });
+  const results = await Promise.allSettled(Array.from({ length: 23 }, () => loadDeviceSession()));
+  assert.equal(results.filter(result => result.status === 'fulfilled' && result.value?.role === 'student').length, 23);
+  assert.equal(calls, 46);
+});
+
+test('기기 인증은 서버 대기 지시나 취소가 있으면 재요청하지 않는다', async t => {
+  const request = t.mock.method(globalThis, 'fetch', async () => new Response(null, {
+    status: 503, headers: { 'Retry-After': '30' },
+  }));
+  await assert.rejects(loadDeviceSession(), DeviceSessionRequestError);
+  request.mock.mockImplementation(async () => { throw new TypeError('network'); });
+  const controller = new AbortController();
+  const pending = loadDeviceSession(controller.signal);
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(request.mock.callCount(), 2);
+});

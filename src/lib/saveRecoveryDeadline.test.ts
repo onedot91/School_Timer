@@ -53,6 +53,20 @@ test('초기 429 대기는 실패 횟수를 쓰지 않고 온라인·수동 재�
     await drain();
     assert.equal(writes, 5);
     assert.equal(reads, 5);
+
+    let newWrites = 0;
+    const fresh = { ...pending, id: 'new-letter-after-previous-limit' };
+    const remove = recovery.registerSaveRecoveryAdapter({
+      id: 'second-letter', list: async () => newWrites ? [] : [fresh], eligible: () => true,
+      confirm: async () => false, retry: async () => { newWrites++; },
+    });
+    try {
+      context.mock.timers.tick(1_250);
+      await drain();
+      assert.equal(newWrites, 1, 'a new letter gets its own retry budget');
+      assert.equal(reads, 5, 'an exhausted request stays paused');
+      assert.equal(recovery.getSaveRecoveryStatus(3).pending, 1);
+    } finally { remove(); }
   } finally {
     stop?.();
     unregister?.();

@@ -17,12 +17,13 @@ const end = source.indexOf('\n  useEffect(', start + 1);
 assert.ok(start >= 0 && end > start);
 const effect = ts.transpile(source.slice(start, end), { target: ts.ScriptTarget.ES2022 });
 
-const fixture = (studentNumber = 1, loaded = true, view = 'store-auction', lastPoll = { current: 0 }) => {
+const fixture = (studentNumber = 1, loaded = true, view = 'store-auction', lastPoll = { current: 0 }, retryMs = 0) => {
   let now = 0;
   let nextId = 0;
   let cleanup: (() => void) | undefined;
   let finishRead: (() => void) | undefined;
   let reading = false;
+  const nextSettingsReadAtRef = { current: 0 };
   const starts: number[] = [];
   const timers = new Map<number, { at: number; callback: () => void; interval?: number }>();
   const events = new Map<string, () => void>();
@@ -38,20 +39,21 @@ const fixture = (studentNumber = 1, loaded = true, view = 'store-auction', lastP
     window: { ...document, setTimeout: schedule, clearTimeout: (id: number) => timers.delete(id),
       setInterval: (callback: () => void, delay: number) => schedule(callback, delay, delay),
       clearInterval: (id: number) => timers.delete(id) },
-    document, navigator, Date: { now: () => now },
-    studentNumber, isSupabaseSettingsEnabled: true, SAVE_RECOVERED_EVENT: 'save-recovered', activeStudentView: view, nextSettingsPollAtRef: lastPoll, pendingFullSettingsRefreshRef: { current: false },
+    document, navigator, nextSettingsReadAtRef, Date: { now: () => now },
+    studentNumber, entryStartedAt: 0, isSupabaseSettingsEnabled: true, SAVE_RECOVERED_EVENT: 'save-recovered', activeStudentView: view, nextSettingsPollAtRef: lastPoll, pendingFullSettingsRefreshRef: { current: false },
     isClassPrepLocked: false, CLASS_PREP_LOCKED_SYNC_INTERVAL_MS: 3_000,
     hasLoadedSharedSettingsRef: { current: loaded }, hasLoadedOverviewRef: { current: false },
     isStudentStoreView: () => true, STUDENT_SETTINGS_SYNC_INTERVAL_MS,
     STUDENT_SETTINGS_DEFAULT_SYNC_INTERVAL_MS, STUDENT_FOREGROUND_SYNC_COOLDOWN_MS,
     studentSettingsPollInterval: (interval: number) => interval + 200,
     studentSettingsBurstDelay: (student: number) => studentSettingsBurstDelay(student, () => 0),
-    studentSettingsInitialDelay: (student: number) => studentSettingsInitialDelay(student, () => 0),
+    studentSettingsInitialDelay: (student: number, _random: unknown, elapsed: number) => studentSettingsInitialDelay(student, () => 0, elapsed),
     refreshAuctionState: async () => {
       if (reading) return;
       reading = true;
       starts.push(now);
       await new Promise<void>(resolve => { finishRead = resolve; });
+      nextSettingsReadAtRef.current = starts.length === 1 && retryMs ? now + retryMs : 0;
       reading = false;
     },
   });
@@ -156,4 +158,19 @@ test('일반 화면을 옮겨도 다음 조회 시각을 유지하고 경매는 
   await auction.advance(0);
   assert.deepEqual(auction.starts, [0]);
   auction.stop();
+});
+
+test('첫 기록 실패 후에는 일반 화면 주기를 기다리지 않고 서버 대기 시간을 지킨다', async t => {
+  for (const delay of [5_000, 60_000]) {
+    const screen = fixture(1, false, 'overview', { current: 0 }, delay);
+    await screen.advance(750);
+    await screen.finish();
+    const retry = [...screen.timers.values()][0].at - 750;
+    t.diagnostic(JSON.stringify({ delay, retry }));
+    assert.equal(retry, delay);
+    await screen.advance(750 + delay);
+    assert.equal(screen.starts.length, 2);
+    screen.stop();
+    await screen.finish();
+  }
 });

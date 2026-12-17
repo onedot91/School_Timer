@@ -115,6 +115,30 @@ const acknowledge = async (draft: StudentSaveDraft, response: { refreshPending?:
   if (response.refreshPending) markSaveRefreshPending(draft.scope.studentNumber);
   return cleared;
 };
+const sendDraft = async (draft: StudentSaveDraft, context: StorageResponseContext, firstAttempt: boolean, recovering: boolean) => {
+  const scope = draft.scope, action = scope.feature, rejectedScope = rejectedScopeFor(scope);
+  try {
+    removeCurrent(pausedScopeFor(scope));
+    const response = await executeStorageCommand(commandFor(draft), context, automaticActions.has(action) && eligibleDraft(draft));
+    await acknowledge(draft, response);
+    return response;
+  } catch (error) {
+    if (getStorageAvailability(error)) {
+      drafts.replace(pausedScopeFor(scope), draft.requestId);
+      const currentMetadata = drafts.load(contextScope(scope))?.draft.payload;
+      if (firstAttempt && isStorageRecord(currentMetadata)) {
+        drafts.replace(contextScope(scope), { ...currentMetadata, definitelyNotWritten: true });
+      }
+    }
+    else if (error instanceof StorageCommandError && !error.uncertainWrite && [400, 403, 404, 409, 422, 426].includes(error.status)) {
+      drafts.replace(rejectedScope, draft.requestId);
+      const currentMetadata = drafts.load(contextScope(scope))?.draft.payload;
+      if (isStorageRecord(currentMetadata)) drafts.replace(contextScope(scope), { ...currentMetadata, rejectionCode: error.serverCode });
+    }
+    if (!recovering) notifySaveRecovery();
+    throw error;
+  }
+};
 const executeStudentCommand = async (studentNumber: number, action: string, input: unknown, entityId: string, context: StorageResponseContext): Promise<import('./storageCommandClient.js').StorageCommandResult> => {
   const finishProgress = beginSaveProgress();
   try {
@@ -165,27 +189,7 @@ const executeStudentCommand = async (studentNumber: number, action: string, inpu
       }
     }
     if (saved.status === 'payload_changed') throw new Error('SAVE_DRAFT_PENDING');
-    try {
-      removeCurrent(pausedScopeFor(scope));
-      const response = await executeStorageCommand(commandFor(saved.draft), context, automaticActions.has(action) && eligibleDraft(saved.draft));
-      await acknowledge(saved.draft, response);
-      return response;
-    } catch (error) {
-      if (getStorageAvailability(error)) {
-        drafts.replace(pausedScopeFor(scope), saved.draft.requestId);
-        const currentMetadata = drafts.load(contextScope(scope))?.draft.payload;
-        if (saved.status === 'saved' && isStorageRecord(currentMetadata)) {
-          drafts.replace(contextScope(scope), { ...currentMetadata, definitelyNotWritten: true });
-        }
-      }
-      else if (error instanceof StorageCommandError && !error.uncertainWrite && [400, 403, 404, 409, 422, 426].includes(error.status)) {
-        drafts.replace(rejectedScope, saved.draft.requestId);
-        const currentMetadata = drafts.load(contextScope(scope))?.draft.payload;
-        if (isStorageRecord(currentMetadata)) drafts.replace(contextScope(scope), { ...currentMetadata, rejectionCode: error.serverCode });
-      }
-      notifySaveRecovery();
-      throw error;
-    }
+    return await sendDraft(saved.draft, context, saved.status === 'saved', false);
   } finally { finishProgress(); }
 };
 export const executeStudentStorageCommand = (studentNumber: number, action: string, payload: unknown, entityId = action) => {
@@ -335,7 +339,11 @@ registerSaveRecoveryAdapter({
       const draft = findRecoveryDraft(request);
       if (!draft) return;
       if (!eligibleDraft(draft)) throw new Error('SAVE_DRAFT_PENDING');
-      await executeStudentCommand(request.actor, draft.scope.feature, draft.payload, draft.scope.entityId, context);
+      if (drafts.load(rejectedScopeFor(draft.scope))?.draft.payload === request.id) throw new Error('SAVE_DRAFT_PENDING');
+      // The adapter already checked the receipt. Replay only this immutable draft, never a newer form.
+      const finishProgress = beginSaveProgress();
+      try { await sendDraft(draft, context, false, true); }
+      finally { finishProgress(); }
     });
   },
 });

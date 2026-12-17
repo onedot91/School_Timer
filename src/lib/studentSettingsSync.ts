@@ -30,8 +30,9 @@ export const studentSettingsBurstDelay = (studentNumber: number, random = Math.r
   Math.min(23, Math.max(0, studentNumber - 1)) * 75 + random() * 250
 );
 
-export const studentSettingsInitialDelay = (studentNumber: number, random = Math.random): number => (
-  750 + studentSettingsBurstDelay(studentNumber, random)
+export const studentSettingsInitialDelay = (studentNumber: number, random = Math.random, elapsedMs = 0): number => (
+  // Session verification and code loading can overlap the teacher head start, never the student slots.
+  Math.max(0, 750 - Math.max(0, elapsedMs)) + studentSettingsBurstDelay(studentNumber, random)
 );
 
 export const isStudentSettingsSnapshotFresh = (updatedAt: string | null | undefined, minimumUpdatedAt: string | null) => (

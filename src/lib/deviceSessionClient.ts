@@ -27,7 +27,7 @@ const parseSession = (value: unknown): BrowserDeviceSession | null => {
 };
 
 export class DeviceSessionRequestError extends Error {
-  constructor(readonly status: number, readonly code: string | null) {
+  constructor(readonly status: number, readonly code: string | null, readonly retryAfter: string | null = null) {
     super(`DEVICE_SESSION_HTTP_${status}${code ? `_${code}` : ''}`);
   }
 }
@@ -50,7 +50,7 @@ const requestSession = async (init?: RequestInit) => {
     ...init,
   });
   if (response.status === 401) return null;
-  if (!response.ok) throw new DeviceSessionRequestError(response.status, await readErrorCode(response));
+  if (!response.ok) throw new DeviceSessionRequestError(response.status, await readErrorCode(response), response.headers.get('Retry-After'));
   if (response.status === 204) return null;
   return parseSession(await response.json());
 };
@@ -74,7 +74,28 @@ const requestSessionWithTimeout = async (init: RequestInit = {}, timeoutMs = DEV
   }
 };
 
-export const loadDeviceSession = (signal?: AbortSignal) => requestSessionWithTimeout({ signal });
+export const loadDeviceSession = async (signal?: AbortSignal) => {
+  try {
+    return await requestSessionWithTimeout({ signal });
+  } catch (error) {
+    const transient = error instanceof TypeError || (error instanceof DeviceSessionRequestError
+      && [502, 503, 504].includes(error.status) && !error.retryAfter);
+    const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (!transient || signal?.aborted || offline()) throw error;
+    await new Promise<void>(resolve => {
+      const finish = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', finish);
+        resolve();
+      };
+      const timer = setTimeout(finish, 250 + Math.random() * 1_000);
+      signal?.addEventListener('abort', finish, { once: true });
+    });
+    signal?.throwIfAborted();
+    if (offline()) throw error;
+    return requestSessionWithTimeout({ signal });
+  }
+};
 
 export const registerDeviceSession = (entryNumber: number, registrationKey?: string) => requestSessionWithTimeout({
   method: 'POST',

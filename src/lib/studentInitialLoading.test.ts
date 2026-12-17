@@ -241,3 +241,19 @@ test('23명 변경 확인이 실패해도 다음 주기에 불필요한 전체 �
   }
   assert.equal(screens.reduce((sum, screen) => sum + screen.state.reads, 0), 0);
 });
+
+test('홈 첫 조회가 실패해도 자동 재시도는 가벼운 홈 요청을 유지한다', async () => {
+  let fail = true;
+  const screen = fixture(async () => {
+    if (fail) throw new Error('busy');
+    return { ...savedRow, readScope: 'overview' };
+  }, false, 'overview');
+  await screen.refresh();
+  fail = false;
+  screen.advance(5_000);
+  await screen.refresh();
+  assert.equal(screen.state.overviewReads, 2);
+  assert.equal(screen.state.reads, 0);
+  assert.equal(screen.state.error, false);
+  assert.equal(screen.hasOverview.current, true);
+});

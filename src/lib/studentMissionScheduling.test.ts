@@ -12,6 +12,7 @@ const effect = ts.transpileModule(source.slice(start, end), { compilerOptions: {
 
 test('보상 확인은 첫 기록 조회 뒤 실행하며 성공해도 전체 조회를 강제하지 않는다', async () => {
   let now = 0, calls = 0;
+  const mission = { awarded: false, balance: 100 };
   const timers = new Map<number, { at: number; run: () => void }>();
   const listeners = new Map<string, () => void>();
   const loaded = { current: false }, overview = { current: false }, navigator = { onLine: true };
@@ -26,7 +27,8 @@ test('보상 확인은 첫 기록 조회 뒤 실행하며 성공해도 전체 �
     Date: { now: () => now }, Math: { random: () => 0, max: Math.max, min: Math.min },
     studentSettingsBurstDelay: (student: number) => studentSettingsBurstDelay(student, () => 0),
     isSupabaseSettingsEnabled: true, hasLoadedSharedSettingsRef: loaded, hasLoadedOverviewRef: overview, studentNumber: 1,
-    syncWeeklyMissions: async () => { calls++; return { missions: [] }; },
+    syncWeeklyMissions: async () => { calls++; return { missions: [mission] }; },
+    missionBalanceRef: { current: 100 },
     setWeeklyMissionStatuses: () => {}, setHasWeeklyMissionSyncError: () => {},
     createWeeklyMissionStatuses: () => ({}), getWeeklyMissionStatus: () => 'incomplete', WEEKLY_MISSION_TYPES: [],
     refreshAuctionState: async (options: unknown) => { refreshes.push(options); },
@@ -37,14 +39,15 @@ test('보상 확인은 첫 기록 조회 뒤 실행하며 성공해도 전체 �
     await new Promise(resolve => setImmediate(resolve));
   };
   assert.equal(calls, 0);
-  await advance(1_500);
+  await advance(3_000);
   assert.equal(calls, 0, 'an unresolved initial read must not start the reward API');
   overview.current = true;
   await advance(2_000);
   await advance(0);
   assert.equal(calls, 1);
   assert.equal(loaded.current, false, 'server settlement does not need deferred feature data');
-  assert.deepEqual(refreshes, [undefined], 'normal metadata refresh detects actual changes without forcing a full row');
+  assert.equal(refreshes.length, 0);
+  mission.awarded = true;
   listeners.get('focus')?.();
   navigator.onLine = false;
   await advance(30_000);
@@ -54,21 +57,25 @@ test('보상 확인은 첫 기록 조회 뒤 실행하며 성공해도 전체 �
   await advance(0);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(calls, 2);
+  assert.equal(refreshes.length, 1);
+  mission.awarded = false;
+  mission.balance = 101;
   listeners.get('focus')?.();
   await advance(5_000);
   assert.equal(calls, 2, 'focus must not repeat settlement after only five seconds');
   listeners.get('school-timer-newspaper-change')?.();
   await advance(5_000);
   assert.equal(calls, 3, 'new evidence must shorten a previously scheduled foreground wait');
+  assert.equal(refreshes.length, 2);
   cleanup();
   assert.equal(timers.size, 0);
   assert.equal(listeners.size, 0);
 });
 
-test('23명 보상 확인은 첫 접속과 장시간 대기 후 복귀에도 동시에 시작하지 않는다', async () => {
+test('23명 보상 확인은 첫 접속과 장시간 대기 후 복귀에도 동시에 시작하지 않는다', async t => {
   const screens = Array.from({ length: 23 }, (_, index) => {
     let now = 0, id = 0;
-    const starts: number[] = [];
+    const starts: number[] = [], refreshes: number[] = [];
     const timers = new Map<number, { at: number; run: () => void }>();
     const listeners = new Map<string, () => void>();
     let cleanup = () => {};
@@ -80,12 +87,12 @@ test('23명 보상 확인은 첫 접속과 장시간 대기 후 복귀에도 동
       Date: { now: () => now }, Math: { random: () => 0, max: Math.max, min: Math.min },
       studentSettingsBurstDelay: (student: number) => studentSettingsBurstDelay(student, () => 0),
       isSupabaseSettingsEnabled: true, hasLoadedSharedSettingsRef: { current: true }, hasLoadedOverviewRef: { current: false }, studentNumber: index + 1,
-      syncWeeklyMissions: async () => { starts.push(now); return { missions: [] }; },
+      syncWeeklyMissions: async () => { starts.push(now); return { missions: [{ awarded: false, balance: 100 }] }; },
       setWeeklyMissionStatuses: () => {}, setHasWeeklyMissionSyncError: () => {},
       createWeeklyMissionStatuses: () => ({}), getWeeklyMissionStatus: () => 'incomplete', WEEKLY_MISSION_TYPES: [],
-      refreshAuctionState: async () => {},
+      missionBalanceRef: { current: 100 }, refreshAuctionState: async () => { refreshes.push(now); },
     });
-    return { starts, cleanup, focus: () => listeners.get('focus')?.(), advance: async (time: number) => {
+    return { starts, refreshes, cleanup, focus: () => listeners.get('focus')?.(), advance: async (time: number) => {
       for (const [key, timer] of [...timers]) if (timer.at <= time) {
         now = timer.at; timers.delete(key); timer.run();
         await new Promise(resolve => setImmediate(resolve));
@@ -94,7 +101,12 @@ test('23명 보상 확인은 첫 접속과 장시간 대기 후 복귀에도 동
     } };
   });
   try {
-    await Promise.all(screens.map(screen => screen.advance(5_000)));
+    await Promise.all(screens.map(screen => screen.advance(7_000)));
+    const extraReads = screens.flatMap(screen => screen.refreshes).length;
+    const duringStartup = screens.filter(screen => screen.starts[0] < 2_725).length;
+    t.diagnostic(JSON.stringify({ extraReads, duringStartup }));
+    assert.equal(extraReads, 0);
+    assert.equal(duringStartup, 0);
     assert.ok(new Set(screens.map(screen => screen.starts[0])).size > 1, 'initial settlement must not align all 23 students');
     await Promise.all(screens.map(screen => screen.advance(60_000)));
     screens.forEach(screen => { screen.focus(); screen.focus(); });

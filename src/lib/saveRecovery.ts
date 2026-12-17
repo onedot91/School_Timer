@@ -129,7 +129,7 @@ export const getSaveRecoveryDelay = (actor: number, requestId: string): number =
   const key = deadlineKey(actor, requestId);
   return key ? Math.max(0, readRecoveryDeadline(key) - Date.now()) : 0;
 };
-const clearSaveRecoveryDelay = (actor: number, requestId: string) => {
+export const clearSaveRecoveryDelay = (actor: number, requestId: string) => {
   const key = deadlineKey(actor, requestId);
   if (!key) return;
   recoveryDeadlines.delete(key);
@@ -144,7 +144,8 @@ export const canRetrySaveError = (error: unknown): boolean => {
   const status: unknown = Reflect.get(error, 'status');
   return status === undefined || status === 408 || status === 429 || (typeof status === 'number' && status >= 500);
 };
-const runSaveRecoveryPassInternal = async (actor: number, isCurrent: () => boolean): Promise<SaveRecoveryPassResult> => {
+type RetrySchedule = Map<string, { attempts: number; nextAt: number }>;
+const runSaveRecoveryPassInternal = async (actor: number, isCurrent: () => boolean, schedule?: RetrySchedule): Promise<SaveRecoveryPassResult> => {
   let pending = 0, retryAfterMs = 0, waitingMs = 0, failed = false, attempted = false;
   const failedRequests: RecoveryRequest[] = [];
   const issues: SaveRecoveryIssue[] = [];
@@ -156,7 +157,13 @@ const runSaveRecoveryPassInternal = async (actor: number, isCurrent: () => boole
         if (!isCurrent()) return { pending, failed: false, retryAfterMs, failedRequests, waitingMs, attempted };
         if (request.actor !== actor) continue;
         const transaction = actor === 0 && request.transaction ? { transaction: request.transaction } : {};
-        const remainingDelay = getSaveRecoveryDelay(actor, request.id);
+        const retry = schedule?.get(request.id);
+        if (retry?.nextAt === Infinity) {
+          pending += 1;
+          issues.push({ feature: recoveryFeature(request.feature), reason: request.mode === 'confirm-only' ? 'confirmation' : 'error', ...transaction });
+          continue;
+        }
+        const remainingDelay = Math.max(getSaveRecoveryDelay(actor, request.id), (retry?.nextAt ?? 0) - Date.now());
         if (remainingDelay > 0) {
           pending += 1;
           issues.push({ feature: recoveryFeature(request.feature), reason: 'waiting', ...transaction });
@@ -165,7 +172,7 @@ const runSaveRecoveryPassInternal = async (actor: number, isCurrent: () => boole
         }
         try {
           attempted = true;
-          if (await adapter.confirm(request)) { clearSaveRecoveryDelay(actor, request.id); resolveDeferredSaveFailure(actor, request.id); announceSaveRecovered(actor); continue; }
+          if (await adapter.confirm(request)) { schedule?.delete(request.id); clearSaveRecoveryDelay(actor, request.id); resolveDeferredSaveFailure(actor, request.id); announceSaveRecovered(actor); continue; }
           if (!isCurrent()) return { pending, failed: false, retryAfterMs, failedRequests, waitingMs, attempted };
           if (request.mode === 'automatic' && adapter.eligible(request)) {
             // A concurrent foreground request can receive Retry-After while this receipt read is in flight.
@@ -177,6 +184,7 @@ const runSaveRecoveryPassInternal = async (actor: number, isCurrent: () => boole
               continue;
             }
             await adapter.retry(request);
+            schedule?.delete(request.id);
             clearSaveRecoveryDelay(actor, request.id);
             resolveDeferredSaveFailure(actor, request.id);
             announceSaveRecovered(actor);
@@ -212,10 +220,10 @@ const runSaveRecoveryPassInternal = async (actor: number, isCurrent: () => boole
   return { pending, failed, retryAfterMs, failedRequests, waitingMs, attempted };
 };
 
-export const runSaveRecoveryPass = (actor: number, isCurrent: () => boolean = () => true): Promise<SaveRecoveryPassResult> => {
+export const runSaveRecoveryPass = (actor: number, isCurrent: () => boolean = () => true, schedule?: RetrySchedule): Promise<SaveRecoveryPassResult> => {
   const active = activeRecoveryPasses.get(actor);
   if (active) return active;
-  const pass = runSaveRecoveryPassInternal(actor, isCurrent);
+  const pass = runSaveRecoveryPassInternal(actor, isCurrent, schedule);
   activeRecoveryPasses.set(actor, pass);
   void pass.then(() => {
     if (activeRecoveryPasses.get(actor) === pass) activeRecoveryPasses.delete(actor);
@@ -232,42 +240,52 @@ export const SAVE_RECOVERY_FOCUS_WAKE_COOLDOWN_MS = 60_000;
 export const startSaveRecovery = (actor: number): (() => void) => {
   if (typeof window === 'undefined' || appDataMode !== 'production') return () => undefined;
   const context = captureStorageResponseContext();
-  let stopped = false, running = false, wakeRequested = false, attempts = 0, timer: ReturnType<typeof setTimeout> | undefined;
+  const schedule: RetrySchedule = new Map();
+  let stopped = false, running = false, wakeRequested = false, listingFailures = 0, timer: ReturnType<typeof setTimeout> | undefined;
   const current = () => !stopped && isStorageResponseContextCurrent(context);
   const pass = async () => {
     timer = undefined;
     if (!current() || running || !navigator.onLine) return;
     running = true;
     try {
-      const result = await runSaveRecoveryPass(actor, current);
+      const result = await runSaveRecoveryPass(actor, current, schedule);
       if (!current()) return;
-      if (result.attempted) attempts = result.failed ? attempts + 1 : 0;
-      publish(actor, { paused: result.pending > 0 && ((!result.failed && result.waitingMs === 0) || attempts >= 5) });
-      if (attempts >= 5) for (const request of result.failedRequests) reportDeferredSaveFailure(actor, request.id, { retryCount: attempts, stage: 'recovery' });
-      if (attempts < 5) {
-        if (result.failed) timer = setTimeout(() => void pass(), Math.min(2_147_483_647, recoveryRetryDelay(attempts, result.retryAfterMs)));
-        else if (result.waitingMs > 0) timer = setTimeout(() => void pass(), Math.min(2_147_483_647, result.waitingMs));
+      let nextDelay = result.waitingMs || Infinity;
+      for (const request of result.failedRequests) {
+        const attempts = (schedule.get(request.id)?.attempts ?? 0) + 1;
+        const delay = attempts >= 5 ? Infinity : recoveryRetryDelay(attempts, getSaveRecoveryDelay(actor, request.id));
+        schedule.set(request.id, { attempts, nextAt: Date.now() + delay });
+        nextDelay = Math.min(nextDelay, delay);
+        if (attempts >= 5) reportDeferredSaveFailure(actor, request.id, { retryCount: attempts, stage: 'recovery' });
       }
+      // Listing failures have no request ID. Bound those independently of individual saves.
+      listingFailures = result.failed && !result.failedRequests.length ? listingFailures + 1 : 0;
+      if (listingFailures && listingFailures < 5) nextDelay = Math.min(nextDelay, recoveryRetryDelay(listingFailures));
+      publish(actor, { paused: result.pending > 0 && !Number.isFinite(nextDelay) });
+      if (Number.isFinite(nextDelay)) timer = setTimeout(() => void pass(), Math.min(2_147_483_647, nextDelay));
     } finally {
       running = false;
-      if (wakeRequested && !timer && attempts < 5 && current()) {
+      if (wakeRequested && current()) {
         wakeRequested = false;
+        if (timer) clearTimeout(timer);
         timer = setTimeout(() => void pass(), 250);
       }
     }
   };
   const wake = () => {
     if (!current()) return;
-    attempts = 0;
+    schedule.clear();
+    listingFailures = 0;
     if (running) { wakeRequested = true; return; }
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => void pass(), 250 + Math.random() * 1000);
   };
   const requestWake = (resume: boolean) => {
     if (resume) { wake(); return; }
-    if (!current() || attempts >= 5) return;
+    if (!current()) return;
     if (running) { wakeRequested = true; return; }
-    if (!timer) timer = setTimeout(() => void pass(), 250);
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => void pass(), 250);
   };
   // Chromebook tab switches fire focus constantly; each wake re-reads every pending receipt.
   // Online recovery, explicit resumes and scheduled retries are not throttled.

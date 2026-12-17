@@ -254,6 +254,7 @@ const StudentTodayFriendPage = lazy(() => import('../components/student/StudentT
 const StudentNewspaperPage = lazy(() => import('../components/student/StudentNewspaperPage'));
 
 interface AuctionPageProps {
+  entryStartedAt: number;
   studentNumber: number;
 }
 
@@ -404,7 +405,7 @@ const grantTestServerPets = (studentNumber: number) => {
 const STUDENT_VIEW_ENTER_KEYFRAMES: Keyframe[] = [{ opacity: 0.3 }, { opacity: 1 }];
 const STUDENT_VIEW_ENTER_TIMING = { duration: 180, easing: 'ease-out' } as const;
 
-export default function AuctionPage({ studentNumber }: AuctionPageProps) {
+export default function AuctionPage({ studentNumber, entryStartedAt }: AuctionPageProps) {
   const [, setDraftRevision] = useState(0);
   useEffect(() => {
     let active = true;
@@ -879,6 +880,8 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
   const hasCompletedDailyWritingMission = hasCurrentDailyWritingMission
     && hasDailyWritingReward(currencyHistory, studentNumber, currentDateKey);
   const balance = currencyBalances[studentKey] ?? getDefaultCurrencyBalance(studentNumber);
+  const missionBalanceRef = useRef(balance);
+  useEffect(() => { missionBalanceRef.current = balance; }, [balance]);
   const studentVisibleAuctionItems = useMemo(() => getStudentVisibleAuctionItems(
     auctionItems,
     auctionBids,
@@ -1613,7 +1616,10 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
           settingsReadFailuresRef.current += 1;
           nextSettingsReadAtRef.current = Date.now() + studentSettingsRetryDelay(settingsReadFailuresRef.current, error);
           // A failed version check says nothing about whether the snapshot changed.
-          if (shouldLoadFull) pendingFullSettingsRefreshRef.current = true;
+          // Keep a failed home read lightweight unless another feature requested full data.
+          if (shouldLoadFull && (shouldForceFull || hasLoadedSharedSettingsRef.current || activeStudentView !== 'overview')) {
+            pendingFullSettingsRefreshRef.current = true;
+          }
           setHasSettingsLoadError(true);
           console.error('Failed to load auction state from Supabase.', error);
           break;
@@ -1734,14 +1740,19 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
         }
       } finally {
         isRefreshing = false;
-        if (isActive) scheduledRefresh = window.setTimeout(() => {
-          void refreshWhenVisible();
-        }, studentSettingsPollInterval(intervalMs));
+        if (isActive) {
+          const retryIn = nextSettingsReadAtRef.current - Date.now();
+          const waitingForScreen = !hasLoadedSharedSettingsRef.current
+            && !(hasLoadedOverviewRef.current && activeStudentView === 'overview');
+          const delay = waitingForScreen && retryIn > 0 && navigator.onLine && document.visibilityState === 'visible'
+            ? retryIn : studentSettingsPollInterval(intervalMs);
+          scheduledRefresh = window.setTimeout(() => { void refreshWhenVisible(); }, delay);
+        }
       }
     };
     if (isSupabaseSettingsEnabled) {
       const delay = hasLoadedSharedSettingsRef.current || hasLoadedOverviewRef.current
-        ? studentSettingsBurstDelay(studentNumber) : studentSettingsInitialDelay(studentNumber);
+        ? studentSettingsBurstDelay(studentNumber) : studentSettingsInitialDelay(studentNumber, Math.random, Date.now() - entryStartedAt);
       const remaining = hasLoadedSharedSettingsRef.current && !pendingFullSettingsRefreshRef.current
         && !isClassPrepLocked && syncView !== 'store-auction'
         ? Math.max(0, nextSettingsPollAtRef.current - Date.now()) : 0;
@@ -1767,7 +1778,7 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
       window.removeEventListener('online', refreshOnReturn);
       document.removeEventListener('visibilitychange', refreshOnReturn);
     };
-  }, [activeStudentView, isClassPrepLocked, refreshAuctionState]);
+  }, [activeStudentView, entryStartedAt, isClassPrepLocked, refreshAuctionState, studentNumber]);
 
   useEffect(() => {
     let isActive = true;
@@ -1797,7 +1808,9 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
           createWeeklyMissionStatuses('incomplete'),
         ));
         setHasWeeklyMissionSyncError(false);
-        await refreshAuctionState();
+        if (result.missions.some(mission => mission.awarded || mission.balance !== missionBalanceRef.current)) {
+          await refreshAuctionState();
+        }
       } catch (error) {
         if (!isActive) return;
         const retryAfterMs: unknown = error instanceof Error ? Reflect.get(error, 'retryAfterMs') : undefined;
@@ -1898,7 +1911,8 @@ export default function AuctionPage({ studentNumber }: AuctionPageProps) {
       }),
       previous,
     ));
-    nextSyncAt = Date.now() + 1_500 + studentSettingsBurstDelay(studentNumber);
+    // Leave the first classroom read window free of background settlement requests.
+    nextSyncAt = Date.now() + 3_000 + 2 * studentSettingsBurstDelay(studentNumber);
     const syncOnReturn = () => {
       if (document.visibilityState !== 'visible' || !navigator.onLine || isSyncing) return;
       if (scheduledSync !== undefined) return;

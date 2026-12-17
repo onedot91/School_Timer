@@ -159,6 +159,7 @@ const storeTeacherEntryVisible = () => {
 
 export default function RootApp() {
   const [sessionLoadFailed, setSessionLoadFailed] = useState(false);
+  const [entryStartedAt, setEntryStartedAt] = useState(() => Date.now());
   const [sessionAttempt, setSessionAttempt] = useState(0);
   const [selectedEntryNumber, setSelectedEntryNumber] = useState<number | null>(() => getStoredEntryNumber());
   const [deviceSession, setDeviceSession] = useState<BrowserDeviceSession | null>(null);
@@ -186,6 +187,7 @@ export default function RootApp() {
 
   const selectEntryNumber = async (studentNumber: number, registrationKey?: string) => {
     if (selectedEntryNumber !== null && selectedEntryNumber !== studentNumber && !canReloadWithDrafts(selectedEntryNumber)) return;
+    setEntryStartedAt(Date.now());
     void preloadEntryPage(studentNumber)?.catch(() => undefined);
     if (requiresDeviceRegistration) {
       const canUseExistingSession = deviceSessionMatchesEntry(deviceSession, studentNumber);
@@ -315,6 +317,7 @@ export default function RootApp() {
             actionLabel="다시 시도"
             onRetry={() => {
               setSessionLoadFailed(false);
+              setEntryStartedAt(Date.now());
               setSessionAttempt((attempt) => attempt + 1);
             }}
           />
@@ -340,7 +343,7 @@ export default function RootApp() {
     activePage = (
       <StudentProfanityGuard>
         <StudentRapidClickGuard>
-          <AuctionPage key={selectedEntryNumber} studentNumber={selectedEntryNumber} />
+          <AuctionPage key={selectedEntryNumber} studentNumber={selectedEntryNumber} entryStartedAt={entryStartedAt} />
         </StudentRapidClickGuard>
       </StudentProfanityGuard>
     );

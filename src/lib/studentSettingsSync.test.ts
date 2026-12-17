@@ -126,3 +126,11 @@ test('잘못된 캐시 날짜와 브라우저 저장소 접근 실패는 서버 
     else Reflect.deleteProperty(globalThis, 'window');
   }
 });
+
+test('인증과 화면 준비 시간은 교사 우선 대기에서만 빼고 학생별 분산은 보존한다', () => {
+  assert.deepEqual([0, 400, 900].map(elapsed => elapsed + studentSettingsInitialDelay(12, () => 0, elapsed)),
+    [1575, 1575, 1725]);
+  for (let student = 1; student <= 23; student++) {
+    assert.equal(studentSettingsInitialDelay(student, () => 0.5, 5000), studentSettingsBurstDelay(student, () => 0.5));
+  }
+});

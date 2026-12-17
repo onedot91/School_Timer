@@ -1,10 +1,12 @@
 import { appDataMode, canWriteSharedBackend } from './dataMode.js';
+import { featureRetryAfterMs } from './featureReceipt.js';
+import { deferSaveRecoveryUntil, getSaveRecoveryDelay, clearSaveRecoveryDelay } from './saveRecovery.js';
 import { withSaveFailureReporting } from './saveFailureClient.js';
 import { captureStorageResponseContext, isStorageResponseContextCurrent, StorageResponseActorChangedError } from './storageResponseOrder.js';
 import { claimPersonalQuestionRewardInSettings, getKoreanIsoWeekKey, parseWeeklyMissionResult } from './weeklyMission.js';
 import { loadStoredStudentPetSnapshot, storeStudentPetSnapshot } from './studentPet.js';
 import { normalizeCurrencyBalances, normalizeCurrencyHistory } from './currency.js';
-import { NewspaperError, isQuestionRecord, parseNewspaperData, parseNewspaperQuestion, type NewspaperData } from './newspaperQuestion.js';
+import { NewspaperError, isQuestionRecord, normalizeQuestionText, parseNewspaperData, parseNewspaperQuestion, type NewspaperData } from './newspaperQuestion.js';
 import { applyLocalNewspaperCommand, readLocalNewspaper, projectLocalNewspaper, NEWSPAPER_LOCAL_KEY, isNewspaperCommandResult } from './newspaperLocalStore.js';
 
 export const NEWSPAPER_CHANGE_EVENT = 'school-timer-newspaper-change';
@@ -63,27 +65,49 @@ export const newspaperCommand = async (actor: number, command: Record<string, un
     const request = existing ?? { requestId: crypto.randomUUID(), command };
     window.localStorage.setItem(key, JSON.stringify(existing ? pending : [...pending, request]));
     const forgetConfirmed = () => {
+      clearSaveRecoveryDelay(actor, request.requestId);
       try { window.localStorage.setItem(key, JSON.stringify(readPendingNewspaperRequests(actor).filter(item => item.requestId !== request.requestId))); }
       catch { /* A confirmed receipt can safely be replayed if local cleanup is unavailable. */ }
     };
     for (let attempt = 0; attempt < 2; attempt++) {
+      if (!isStorageResponseContextCurrent(context)) throw new StorageResponseActorChangedError();
+      if (getSaveRecoveryDelay(actor, request.requestId) > 0) throw new NewspaperError('TOO_MANY_REQUESTS', 429);
       try {
         const response = await fetch('/api/newspaper', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(request), signal: AbortSignal.timeout(15000) });
-        const value: unknown = await response.json();
+        const value: unknown = await response.json().catch(() => null);
         if (!isStorageResponseContextCurrent(context)) throw new StorageResponseActorChangedError();
         if (!response.ok) {
           const code = isQuestionRecord(value) && typeof value.error === 'string' ? value.error : 'QUESTION_SAVE_FAILED';
-          if (response.status < 500) { forgetConfirmed(); throw new NewspaperError(code, response.status); }
-          throw new NewspaperError('QUESTION_CONFIRMATION_REQUIRED', response.status);
+          if ([408, 429].includes(response.status) || response.status >= 500) {
+            const delay = featureRetryAfterMs(response);
+            if (delay) deferSaveRecoveryUntil(actor, request.requestId, delay);
+            throw new NewspaperError(response.status === 429 ? 'TOO_MANY_REQUESTS' : 'QUESTION_CONFIRMATION_REQUIRED', response.status);
+          }
+          forgetConfirmed();
+          throw new NewspaperError(code, response.status);
         }
         const result = parseCommandResult(value);
+        if (command.action === 'submit') {
+          const row = parseNewspaperQuestion(result.question);
+          if (row.student_number !== actor || row.week_key !== command.weekKey || row.question_type !== command.questionType
+            || typeof command.questionText !== 'string' || row.question_text !== normalizeQuestionText(command.questionText)) {
+            throw new NewspaperError('QUESTION_INVALID_RESPONSE', 502);
+          }
+        }
         forgetConfirmed();
         window.dispatchEvent(new Event(NEWSPAPER_CHANGE_EVENT));
         return result;
       } catch (error) {
-        if (error instanceof StorageResponseActorChangedError || error instanceof NewspaperError && error.status < 500) throw error;
-        if (attempt === 1) throw new NewspaperError('QUESTION_CONFIRMATION_REQUIRED', 502);
+        if (error instanceof StorageResponseActorChangedError || !isStorageResponseContextCurrent(context)) throw new StorageResponseActorChangedError();
+        if (error instanceof NewspaperError && error.status < 500 && ![408, 429].includes(error.status)) throw error;
+        const remaining = getSaveRecoveryDelay(actor, request.requestId);
+        // A long wait would block unrelated newspaper actions under the browser lock.
+        if (attempt === 1 || remaining > 3000) {
+          if (error instanceof NewspaperError && error.status === 429) throw error;
+          throw new NewspaperError('QUESTION_CONFIRMATION_REQUIRED', 502);
+        }
+        await new Promise(resolve => setTimeout(resolve, Math.max(remaining, 300) + Math.random() * 700));
       }
     }
     throw new NewspaperError('QUESTION_CONFIRMATION_REQUIRED', 502);
