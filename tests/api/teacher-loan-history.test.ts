@@ -49,13 +49,17 @@ test('교사는 대출·부분 상환·완납 기록을 조회하고 원문 메�
   const requests: URL[] = [];
   await withEnvironment(async (input, init) => {
     const url = new URL(String(input)); requests.push(url);
-    assert.equal(init?.method, 'GET');
-    if (url.pathname.endsWith('/storage_resources')) return Response.json([{ owner_number: 3, loan: 0, principal: 0, due_date: null }]);
-    assert.ok(url.pathname.endsWith('/storage_receipts'));
-    assert.equal(url.searchParams.get('action'), 'eq.student-economy');
-    assert.equal(url.searchParams.get('result->>applied'), 'eq.true');
-    assert.ok(url.searchParams.get('committed_at')?.startsWith('lte.'));
-    assert.doesNotMatch(url.searchParams.get('select') ?? '', /studentLife|currencyHistoryEntries|\*/);
+    if (url.pathname.endsWith('/storage_resources')) {
+      assert.equal(init?.method, 'GET');
+      return Response.json([{ owner_number: 3, loan: 0, principal: 0, due_date: null }]);
+    }
+    // 대출 영수증은 부분 인덱스를 쓰는 고정 조건 RPC로만 읽는다(PostgREST 필터는 전체 스캔으로 시간 초과).
+    assert.ok(url.pathname.endsWith('/rpc/storage_load_loan_receipts'));
+    assert.equal(init?.method, 'POST');
+    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(body).sort(), ['p_before', 'p_limit', 'p_offset']);
+    assert.equal(Number.isNaN(Date.parse(String(body.p_before))), false);
+    assert.deepEqual([body.p_limit, body.p_offset], [500, 0]);
     return Response.json([receipt(), receipt({ request_id: 'partial-fixture-3', committed_at: '2026-10-02T01:00:00Z', message: '14 고마를 갚았습니다.', loan: 30, principal: 30 }),
       receipt({ request_id: 'paid-fixture-3', committed_at: '2026-10-03T01:00:00Z', message: '30 고마를 갚았습니다.', loan: 0, principal: 0, due_date: null })]);
   }, async () => {
@@ -82,10 +86,10 @@ test('예금 이동은 대출로 추정하지 않고 명시적 대출 유형을 
 
 test('첫 500건에서 멈추지 않고 대출 처리 기록을 다음 페이지까지 조회한다', async () => {
   const offsets: string[] = [];
-  await withEnvironment(async input => {
+  await withEnvironment(async (input, init) => {
     const url = new URL(String(input));
     if (url.pathname.endsWith('/storage_resources')) return Response.json([]);
-    const offset = url.searchParams.get('offset') ?? ''; offsets.push(offset);
+    const offset = String((JSON.parse(String(init?.body)) as { p_offset: number }).p_offset); offsets.push(offset);
     if (offset === '0') return Response.json(Array.from({ length: 500 }, (_, index) => receipt({ request_id: `borrow-fixture-${index}` })));
     return Response.json([receipt({ request_id: 'borrow-final-page' })]);
   }, async () => {

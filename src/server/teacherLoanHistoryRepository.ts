@@ -34,22 +34,23 @@ export const parseLoanReceipt = (row: Record<string, unknown>): TeacherLoanEntry
 
 export const loadTeacherLoanReport = async (configuration: StorageConfiguration): Promise<TeacherLoanReport> => {
   const checkedAt = new Date().toISOString(), signal = AbortSignal.timeout(8000);
-  const read = async (table: string, parameters: Record<string, string>) => {
-    const response = await fetch(`${configuration.url.replace(/\/$/, '')}/rest/v1/${table}?${new URLSearchParams(parameters)}`, {
-      method: 'GET', headers: { apikey: configuration.key, Authorization: `Bearer ${configuration.key}` }, signal,
-    });
+  const baseUrl = configuration.url.replace(/\/$/, ''), auth = { apikey: configuration.key, Authorization: `Bearer ${configuration.key}` };
+  const parseResponse = async (response: Response) => {
     if (!response.ok) throw new TeacherLoanHistoryError();
     return parseRows(await response.json());
   };
+  const read = async (table: string, parameters: Record<string, string>) => parseResponse(await fetch(
+    `${baseUrl}/rest/v1/${table}?${new URLSearchParams(parameters)}`, { method: 'GET', headers: auth, signal }));
+  // A PostgREST filter binds its values as parameters, so the planner cannot use the
+  // storage_receipts_loan_history partial index and scans every large economy receipt.
+  // The RPC keeps the index predicate as constants (supabase/storage_loan_history_receipts.sql).
   const loadReceipts = async () => {
     const entries: TeacherLoanEntry[] = [], pageSize = 500;
     for (let offset = 0; ; offset += pageSize) {
-      const rows = await read('storage_receipts', {
-        action: 'eq.student-economy', 'result->>applied': 'eq.true', committed_at: `lte.${checkedAt}`,
-        or: '(result->loanTransaction.not.is.null,result->>message.like.*고마를 빌렸습니다.*,result->>message.like.*고마를 갚았습니다.*)',
-        select: 'actor_key,request_id,committed_at,applied:result->applied,message:result->>message,loan_transaction:result->loanTransaction,loan:result->studentEconomy->loan,principal:result->studentEconomy->loanPrincipal,due_date:result->studentEconomy->>loanDueDate',
-        order: 'committed_at.desc,actor_key.asc,request_id.asc', limit: String(pageSize), offset: String(offset),
-      });
+      const rows = await parseResponse(await fetch(`${baseUrl}/rest/v1/rpc/storage_load_loan_receipts`, {
+        method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, signal,
+        body: JSON.stringify({ p_before: checkedAt, p_limit: pageSize, p_offset: offset }),
+      }));
       for (const row of rows) {
         if (typeof row.actor_key === 'string' && row.actor_key.endsWith(':economy:24')) continue;
         entries.push(parseLoanReceipt(row));
