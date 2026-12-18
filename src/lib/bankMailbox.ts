@@ -68,7 +68,7 @@ export const createBankMailboxLetters = ({
   if (action.type === 'settle_overdue_loan' && overdueLoan) {
     const { repayment } = overdueLoan;
     return [bankerLetter(`bank-${requestKey}-overdue`, studentNumber, '은행 중요 알림이 왔다꿀!',
-      `대출을 갚기로 한 날이 지났다꿀. 갚을 ${repayment}고마는 다음 주급에서 가져간다꿀! 연체 벌금도 바로 붙었다꿀. 벌금은 한 번만 붙는다꿀.`, createdAt)];
+      `대출을 갚기로 한 날이 지났다꿀. 갚을 ${repayment}고마와 연체 벌금을 한 번 부과했다꿀. 모자란 만큼은 고마가 들어오면 바로 갚는다꿀!`, createdAt)];
   }
   if (action.type === 'claim_deposit') {
     return [bankerLetter(

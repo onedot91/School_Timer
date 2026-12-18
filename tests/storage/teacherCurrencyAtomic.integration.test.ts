@@ -69,6 +69,7 @@ test('real PostgreSQL: one-call teacher grants and sets match the general path, 
       const url = new URL(String(input)); assert.equal(url.origin, 'https://teacher-currency.invalid');
       const rpc = url.pathname.split('/').at(-1) ?? '';
       calls.push(rpc);
+      if (rpc === 'storage_resources') return Response.json([{ owner_number: 13, due_date: '2020-01-01' }]);
       const body: unknown = JSON.parse(String(init?.body)); assert.ok(isStorageRecord(body));
       const parameters = Object.entries(body).map(([key, value]) => {
         assert.match(key, /^p_[a-z_]+$/);
@@ -178,7 +179,14 @@ test('real PostgreSQL: one-call teacher grants and sets match the general path, 
         studentNumber: 13, requestId: id, action: { type: 'settle_overdue_loan' } } }, response);
       assert.equal(status, 200, JSON.stringify(body));
     };
-    await overdueCall('overdue-login-0001');
+    process.env.CRON_SECRET = 'synthetic-overdue-cron-secret';
+    const cron = async () => {
+      let status = 0;
+      const response = { setHeader() {}, status(code: number) { status = code; return this; }, json() {} };
+      await economyHandler({ method: 'GET', headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } }, response);
+      assert.equal(status, 200);
+    };
+    await Promise.all([cron(), overdueCall('overdue-login-0001')]);
     assert.equal(balance(13), 0);
     const overdue = JSON.parse(query("select value->'data' from storage_resources where resource_key='/studentEconomy/13';"));
     assert.equal(overdue.loan, 0);

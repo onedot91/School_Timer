@@ -1,8 +1,9 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, timingSafeEqual } from 'node:crypto';
 import { logStorageFailure } from '../src/server/storageFailureDiagnostics.js';
 import {
   AUCTION_ITEM_IDS,
   CURRENCY_BALANCE_MAX,
+  CURRENCY_STUDENT_NUMBERS,
   DEFAULT_CURRENCY_BALANCE,
   TEST_STUDENT_NUMBER,
   appendCurrencyHistoryEntry,
@@ -455,12 +456,104 @@ const currentEconomyResponse = async (
   };
 };
 
+type Configuration = NonNullable<ReturnType<typeof getConfiguration>>;
+
+const executeEconomyCommand = async (
+  configuration: Configuration, actorKey: string, role: 'student' | 'teacher',
+  parsed: NonNullable<ReturnType<typeof parseBody>>, scheduledDueDate?: string,
+) => {
+  const scope = economyStorageScope(parsed.studentNumber, parsed.action, parsed.requestId);
+  const createdAt = new Date().toISOString();
+  const characterDrawRoll = parsed.action.type === 'draw_character' ? randomInt(10) : undefined;
+  const profileDrawRoll = parsed.action.type === 'draw_profile' ? randomInt(1_000_000) / 1_000_000 : 0;
+  for (let attempt = 0; attempt < UPDATE_RETRY_LIMIT; attempt += 1) {
+    try {
+      const prepared = await prepareStorageCommand(configuration, actorKey, parsed.requestId, scope, {
+        action: 'student-economy', payload: { studentNumber: parsed.studentNumber, action: parsed.action },
+      }, economyResultScope(parsed.studentNumber));
+      if (prepared.receipt.found) return { result: prepared.receipt.result, snapshot: prepared.snapshot };
+      const current = prepared.snapshot;
+      if (scheduledDueDate) {
+        const state = normalizeStudentEconomyState(asRecord(current.value.studentEconomy)[String(parsed.studentNumber)]);
+        if (state.loanDueDate !== scheduledDueDate || !state.loan) return { result: null, snapshot: current };
+      }
+      // The commit checks the same receipt under its lock; business rejection also confirms before responding.
+      const mutation = createMutation(current.value, parsed.studentNumber, parsed.action, parsed.requestId, createdAt, characterDrawRoll, profileDrawRoll);
+      const committed = await commitScopedStorageMutationAndLoad(configuration, {
+        snapshot: current, value: mutation.nextValue, actorKey, requestId: parsed.requestId,
+        action: 'student-economy', payload: { studentNumber: parsed.studentNumber, action: parsed.action },
+        result: scopeEconomyResult({ ...mutation.response, updatedAt: createdAt }, parsed.studentNumber, role),
+      }, economyResultScope(parsed.studentNumber));
+      if (committed.saved) {
+        if (!committed.snapshot) throw new StorageRepositoryError(502, 'STORAGE_INVALID_RESPONSE');
+        return { result: committed.result, snapshot: committed.snapshot };
+      }
+    } catch (error) {
+      const retryable = error instanceof StorageRepositoryError && error.code === 'STORAGE_SERIALIZATION_RETRY';
+      if (!retryable || attempt + 1 >= UPDATE_RETRY_LIMIT) throw error;
+    }
+    if (attempt + 1 < UPDATE_RETRY_LIMIT) await new Promise((resolve) => setTimeout(resolve, 25 * 2 ** attempt + randomInt(40)));
+  }
+  throw new StorageRepositoryError(409, 'STORAGE_CONFLICT');
+};
+
+const settleOverdueLoans = async (configuration: Configuration) => {
+  const today = getKoreanDateKey();
+  const params = new URLSearchParams({
+    category: 'eq.studentEconomy', deleted: 'eq.false', owner_number: `in.(${CURRENCY_STUDENT_NUMBERS.join(',')})`,
+    select: 'owner_number,due_date:value->data->>loanDueDate',
+    'value->data->>loanDueDate': `lt.${today}`,
+  });
+  const response = await fetch(`${configuration.url}/rest/v1/storage_resources?${params}`, {
+    headers: { apikey: configuration.key, Authorization: `Bearer ${configuration.key}` },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new StorageRepositoryError(502, 'STORAGE_INVALID_RESPONSE');
+  const rows: unknown = await response.json();
+  if (!Array.isArray(rows)) throw new StorageRepositoryError(502, 'STORAGE_INVALID_RESPONSE');
+  let failed = 0;
+  for (const row of rows) {
+    const { owner_number: studentNumber, due_date: due } = asRecord(row);
+    if (typeof studentNumber !== 'number' || !CURRENCY_STUDENT_NUMBERS.includes(studentNumber)
+      || typeof due !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(due) || due >= today) continue;
+    const startedAt = Date.now();
+    try {
+      // Recheck the debt in the versioned snapshot on every attempt, including races with login.
+      await executeEconomyCommand(configuration, `cron:overdue:${studentNumber}`, 'student', {
+        studentNumber, requestId: `loan-due-${due}-${studentNumber}`, action: { type: 'settle_overdue_loan' },
+      }, due);
+    } catch (error) {
+      failed += 1;
+      logStorageFailure(error, { route: '/api/student-economy', stage: 'command', startedAt });
+    }
+  }
+  return failed;
+};
+
 export default async function handler(request: ApiRequest, response: ApiResponse) {
   const startedAt = Date.now();
   response.setHeader('Cache-Control', 'no-store');
   const configuration = getConfiguration();
   if (!configuration) {
     response.status(503).json({ error: 'STUDENT_ECONOMY_NOT_CONFIGURED' });
+    return;
+  }
+  if (request.method === 'GET' && request.headers?.authorization !== undefined && !Object.keys(request.query ?? {}).length) {
+    const secret = process.env.CRON_SECRET;
+    const authorization = request.headers.authorization;
+    const expected = Buffer.from(`Bearer ${secret}`);
+    if (!secret || typeof authorization !== 'string' || Buffer.byteLength(authorization) !== expected.length
+      || !timingSafeEqual(Buffer.from(authorization), expected) || isCrossSiteRequest(request.headers)) {
+      response.status(401).json({ error: 'UNAUTHORIZED' });
+      return;
+    }
+    try {
+      const failed = await settleOverdueLoans(configuration);
+      response.status(failed ? 502 : 200).json({ failed });
+    } catch (error) {
+      logStorageFailure(error, { route: '/api/student-economy', stage: 'command', startedAt });
+      response.status(502).json({ error: 'OVERDUE_LOAN_SETTLEMENT_FAILED' });
+    }
     return;
   }
   const session = getDeviceSession(request.headers, configuration.sessionSecret);
@@ -538,35 +631,8 @@ export default async function handler(request: ApiRequest, response: ApiResponse
       response.status(200).json(await currentEconomyResponse(configuration, session.role, confirmed.result, parsed.studentNumber));
       return true;
     };
-    const scope = economyStorageScope(parsed.studentNumber, parsed.action, parsed.requestId);
-    const createdAt = new Date().toISOString();
-    const characterDrawRoll = parsed.action.type === 'draw_character' ? randomInt(10) : undefined;
-    const profileDrawRoll = parsed.action.type === 'draw_profile' ? randomInt(1_000_000) / 1_000_000 : 0;
-    for (let attempt = 0; attempt < UPDATE_RETRY_LIMIT; attempt += 1) {
-      try {
-        const prepared = await prepareStorageCommand(configuration, actorKey, parsed.requestId, scope, {
-          action: 'student-economy', payload: { studentNumber: parsed.studentNumber, action: parsed.action },
-        }, economyResultScope(parsed.studentNumber));
-        if (prepared.receipt.found) { response.status(200).json(await currentEconomyResponse(configuration, session.role, prepared.receipt.result, parsed.studentNumber, prepared.snapshot)); return; }
-        const current = prepared.snapshot;
-        // The commit checks the same receipt under its lock; business rejection also confirms before responding.
-        const mutation = createMutation(current.value, parsed.studentNumber, parsed.action, parsed.requestId, createdAt, characterDrawRoll, profileDrawRoll);
-        const committed = await commitScopedStorageMutationAndLoad(configuration, {
-          snapshot: current, value: mutation.nextValue, actorKey, requestId: parsed.requestId,
-          action: 'student-economy', payload: { studentNumber: parsed.studentNumber, action: parsed.action },
-          result: scopeEconomyResult({ ...mutation.response, updatedAt: createdAt }, parsed.studentNumber, session.role),
-        }, economyResultScope(parsed.studentNumber));
-        if (committed.saved) {
-          if (!committed.snapshot) throw new StorageRepositoryError(502, 'STORAGE_INVALID_RESPONSE');
-          response.status(200).json(await currentEconomyResponse(configuration, session.role, committed.result, parsed.studentNumber, committed.snapshot)); return;
-        }
-      } catch (error) {
-        const retryable = error instanceof StorageRepositoryError && error.code === 'STORAGE_SERIALIZATION_RETRY';
-        if (!retryable || attempt + 1 >= UPDATE_RETRY_LIMIT) throw error;
-      }
-      if (attempt + 1 < UPDATE_RETRY_LIMIT) await new Promise((resolve) => setTimeout(resolve, 25 * 2 ** attempt + randomInt(40)));
-    }
-    throw new StorageRepositoryError(409, 'STORAGE_CONFLICT');
+    const saved = await executeEconomyCommand(configuration, actorKey, session.role, parsed);
+    response.status(200).json(await currentEconomyResponse(configuration, session.role, saved.result, parsed.studentNumber, saved.snapshot));
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     if (confirmBeforeRejection && (ACTION_ERRORS.has(message) || error instanceof StorageRepositoryError

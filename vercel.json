@@ -1,6 +1,7 @@
 {
   "buildCommand": "npm run build",
   "regions": ["icn1"],
+  "crons": [{ "path": "/api/student-economy", "schedule": "0 15 * * *" }],
   "headers": [
     {
       "source": "/(.*)",

@@ -152,6 +152,56 @@ const withFixture = async (run: (db: ReturnType<typeof fixture>) => Promise<void
   try { await run(db); } finally { globalThis.fetch = originalFetch; }
 });
 
+for (const concurrentLogin of [false, true]) {
+  test(`예약 정산은 전용 인증으로 만기가 지난 대출만 한 번 처리한다 (${concurrentLogin ? '동시 접속' : '미접속'})`, async () => {
+    await withFixture(async (db) => {
+      const previous = process.env.CRON_SECRET;
+      const secret = 'test-only-scheduled-loan-secret';
+      const run = async (token = secret, site = 'none') => {
+        const { response, result } = createResponse();
+        await handler({ method: 'GET', headers: { authorization: `Bearer ${token}`, 'sec-fetch-site': site } }, response);
+        return result();
+      };
+      try {
+        delete process.env.CRON_SECRET;
+        assert.equal((await run()).statusCode, 401);
+        process.env.CRON_SECRET = secret;
+        assert.equal((await run('invalid')).statusCode, 401);
+        assert.equal((await run(secret, 'cross-site')).statusCode, 401);
+        assert.equal(db.rpcCalls.length, 0);
+        globalThis.fetch = async (input, init) => {
+          const url = new URL(String(input));
+          if (url.pathname !== '/rest/v1/storage_resources') return db.fetcher(input, init);
+          const filter = url.searchParams.get('value->data->>loanDueDate');
+          assert.match(filter ?? '', /^lt.\d{4}-\d{2}-\d{2}$/);
+          return Response.json([{ owner_number: 1, due_date: '2020-01-01' },
+            { owner_number: 2, due_date: filter?.slice(3) }, { owner_number: 24, due_date: '2020-01-01' }]);
+        };
+        const [first, login] = await Promise.all([run(), concurrentLogin
+          ? act(1, { type: 'settle_overdue_loan' }, 'concurrent-login-0001') : undefined]);
+        assert.deepEqual(first, { statusCode: 200, body: { failed: 0 } });
+        if (login) assert.equal(login.statusCode, 200);
+        const writes = db.writes.length;
+        assert.deepEqual(await run(), { statusCode: 200, body: { failed: 0 } });
+        assert.equal(db.writes.length, writes);
+        if (!concurrentLogin) assert.equal(writes, 1);
+        const saved = db.value();
+        assert.ok(isStorageRecord(saved.studentEconomy) && isStorageRecord(saved.studentEconomy['1']));
+        const state = normalizeStudentEconomyState(saved.studentEconomy['1']);
+        assert.equal(state.loan, 0);
+        assert.deepEqual(state.pendingDeductions.map(item => item.amount), [55]);
+        assert.equal(normalizeCurrencyBalances(saved.currencyBalances)['1'], 109);
+        assert.deepEqual(saved.studentEconomy['2'], previousValue.studentEconomy[2]);
+        assert.equal(normalizeStudentLifeState(saved.studentLife).letters.length, 1);
+      } finally {
+        if (previous === undefined) delete process.env.CRON_SECRET;
+        else process.env.CRON_SECRET = previous;
+      }
+    }, { ...previousValue, studentEconomy: { ...previousValue.studentEconomy,
+      1: { loan: 55, loanPrincipal: 50, loanDueDate: '2020-01-01' } } });
+  });
+}
+
 test('연체 전환은 학생 범위 상태와 돝돝 편지를 함께 저장하고 재접속해도 중복하지 않는다', async () => {
   await withFixture(async (db) => {
     const result = await act(1, { type: 'settle_overdue_loan' }, 'overdue-api-request-1');
