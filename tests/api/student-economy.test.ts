@@ -691,3 +691,41 @@ test('끝난 할로윈 이벤트 요청은 저장 없이 거절하고 이미 받
     }
   }, initial);
 });
+
+test('크리스마스 선물은 한국 시간 21~25일에 번호별 한 번만 지급하고 재전송과 충돌에도 잔액을 보존한다', async context => {
+  context.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-20T14:59:59.999Z') });
+  await withFixture(async db => {
+    const cookie = { type: 'claim_christmas_character', characterId: 'character-138' };
+    const santa = { ...cookie, characterId: 'character-134' };
+    const closed = { error: 'CHRISTMAS_EVENT_CLOSED', businessRejected: true };
+    assert.deepEqual((await act(1, { ...cookie, todayDateKey: '2026-12-22' }, 'christmas-before')).body, closed);
+    context.mock.timers.tick(1);
+    assert.equal((await act(1, { ...cookie, characterId: null }, 'christmas-invalid')).statusCode, 400);
+    assert.deepEqual((await act(1, { ...cookie, characterId: 'character-128' }, 'christmas-wrong')).body,
+      { error: 'INVALID_CHARACTER_CHOICE', businessRejected: true });
+    assert.equal(db.writes.length, 0);
+    db.conflict(1, 150);
+    assert.equal((await act(1, cookie, 'christmas-cookie')).statusCode, 200);
+    const writes = db.writes.length;
+    assert.equal(writes, 2);
+    assert.equal((await act(1, cookie, 'christmas-cookie')).statusCode, 200);
+    assert.deepEqual(Reflect.get(db.value().studentEconomy as object, '2'), previousValue.studentEconomy[2]);
+    const read = (number: number) => normalizeStudentEconomyState(Reflect.get(db.value().studentEconomy as object, String(number)));
+    assert.equal(read(1).activeCharacterId, cookie.characterId);
+    assert.equal(read(1).christmas2026Claimed, true);
+    assert.equal(read(1).characterFreeDrawAvailable, true);
+    context.mock.timers.tick(5 * 86400000 - 1);
+    assert.deepEqual((await act(1, santa, 'christmas-another-device')).body,
+      { error: 'CHRISTMAS_EVENT_CLAIMED', businessRejected: true });
+    assert.equal(db.writes.length, writes);
+    assert.equal((await act(2, santa, 'christmas-student-two')).statusCode, 200);
+    context.mock.timers.tick(1);
+    assert.deepEqual((await act(3, cookie, 'christmas-ended')).body, closed);
+    assert.equal((await act(1, { type: 'select_character', characterId: null }, 'christmas-remove')).statusCode, 200);
+    assert.equal((await act(1, { type: 'select_character', characterId: cookie.characterId }, 'christmas-reuse')).statusCode, 200);
+    assert.deepEqual(read(1).ownedCharacterIds, [cookie.characterId]);
+    assert.deepEqual(read(2).ownedCharacterIds, [santa.characterId]);
+    assert.deepEqual(db.value().currencyBalances, { 1: 150, 2: 222 });
+    assert.deepEqual(db.value().currencyHistory, previousValue.currencyHistory);
+  });
+});
