@@ -1,3 +1,5 @@
+import { isTeacherDeviceForScheduling } from './deviceSessionClient.js';
+
 export type StudentSyncView = 'overview' | 'emotions' | 'missions' | 'store' | 'store-auction';
 
 export const STUDENT_SETTINGS_CACHE_KEY = 'school-timer-student-settings-snapshot-v2';
@@ -30,10 +32,12 @@ export const studentSettingsBurstDelay = (studentNumber: number, random = Math.r
   Math.min(23, Math.max(0, studentNumber - 1)) * 75 + random() * 250
 );
 
-export const studentSettingsInitialDelay = (studentNumber: number, random = Math.random, elapsedMs = 0): number => (
-  // Session verification and code loading can overlap the teacher head start, never the student slots.
-  Math.max(0, 750 - Math.max(0, elapsedMs)) + studentSettingsBurstDelay(studentNumber, random)
-);
+export const studentSettingsInitialDelay = (studentNumber: number, random = Math.random, elapsedMs = 0): number => {
+  if (isTeacherDeviceForScheduling()) return 0;
+  // Leave the first slot to the teacher and keep the classroom spread even on slow devices.
+  const slot = Math.min(23, Math.max(0, studentNumber - 1)) * 75;
+  return Math.max(0, 250 - Math.max(0, elapsedMs)) + slot + random() * 50;
+};
 
 export const isStudentSettingsSnapshotFresh = (updatedAt: string | null | undefined, minimumUpdatedAt: string | null) => (
   minimumUpdatedAt === null || (typeof updatedAt === 'string'

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { loadDeviceSession, notifyDeviceSessionRejected } from './deviceSessionClient.js';
 import {
   isStudentSettingsSnapshotFresh,
   loadStudentSettingsSnapshot,
@@ -42,11 +43,11 @@ test('동시 접속 분산은 학생별 순서와 탭별 편차를 유지하며 
   assert.equal(studentSettingsBurstDelay(1, () => 0.5), 125);
 });
 
-test('학생 최초 조회는 교사 즉시 조회를 위해 750ms 뒤부터 3초 이내로 분산한다', () => {
+test('학생 최초 조회는 교사 즉시 조회를 위해 250ms 뒤부터 2.1초 이내로 분산한다', () => {
   const delays = Array.from({ length: 23 }, (_, index) => studentSettingsInitialDelay(index + 1, () => 0));
-  assert.equal(delays[0], 750);
-  assert.equal(delays[22], 2400);
-  assert.equal(studentSettingsInitialDelay(24, () => 1), 2725);
+  assert.equal(delays[0], 250);
+  assert.equal(delays[22], 1900);
+  assert.equal(studentSettingsInitialDelay(24, () => 1), 2025);
 });
 
 test('경매는 2초, 일반 상점과 개요는 DB 부하를 줄이려 20초 간격으로 공유 변경을 확인한다', () => {
@@ -129,8 +130,25 @@ test('잘못된 캐시 날짜와 브라우저 저장소 접근 실패는 서버 
 
 test('인증과 화면 준비 시간은 교사 우선 대기에서만 빼고 학생별 분산은 보존한다', () => {
   assert.deepEqual([0, 400, 900].map(elapsed => elapsed + studentSettingsInitialDelay(12, () => 0, elapsed)),
-    [1575, 1575, 1725]);
+    [1075, 1225, 1725]);
   for (let student = 1; student <= 23; student++) {
-    assert.equal(studentSettingsInitialDelay(student, () => 0.5, 5000), studentSettingsBurstDelay(student, () => 0.5));
+    assert.equal(studentSettingsInitialDelay(student, () => 0.5, 5000), (student - 1) * 75 + 25);
+  }
+});
+
+test('교사 기기의 학생 화면은 바로 조회하고 등록이 해제되면 다시 분산한다', async () => {
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => Response.json({ role: 'teacher' });
+    await loadDeviceSession();
+    assert.equal(studentSettingsInitialDelay(23, () => 1), 0);
+    notifyDeviceSessionRejected();
+    assert.equal(studentSettingsInitialDelay(23, () => 1), 1950);
+    globalThis.fetch = async () => Response.json({ role: 'student', studentNumber: 23 });
+    await loadDeviceSession();
+    assert.equal(studentSettingsInitialDelay(23, () => 1), 1950);
+  } finally {
+    notifyDeviceSessionRejected();
+    globalThis.fetch = original;
   }
 });

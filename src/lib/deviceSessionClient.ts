@@ -59,6 +59,10 @@ export const DEVICE_SESSION_READ_TIMEOUT_MS = 15_000;
 
 export const DEVICE_SESSION_MUTATION_TIMEOUT_MS = 15_000;
 
+// Scheduling hint only. API authorization always uses the signed cookie.
+let teacherDeviceForScheduling = false;
+export const isTeacherDeviceForScheduling = () => teacherDeviceForScheduling;
+
 const requestSessionWithTimeout = async (init: RequestInit = {}, timeoutMs = DEVICE_SESSION_READ_TIMEOUT_MS) => {
   const signal = init.signal;
   const controller = new AbortController();
@@ -67,7 +71,9 @@ const requestSessionWithTimeout = async (init: RequestInit = {}, timeoutMs = DEV
   if (signal?.aborted) controller.abort();
   const timeout = setTimeout(abort, timeoutMs);
   try {
-    return await requestSession({ ...init, signal: controller.signal });
+    const session = await requestSession({ ...init, signal: controller.signal });
+    if (!controller.signal.aborted) teacherDeviceForScheduling = session?.role === 'teacher';
+    return session;
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener('abort', abort);
@@ -109,6 +115,7 @@ export const DEVICE_SESSION_REJECTED_EVENT = 'school-timer-device-session-reject
 
 /** A 401 from any API means this tab's cookie no longer authorizes the device. */
 export const notifyDeviceSessionRejected = () => {
+  teacherDeviceForScheduling = false;
   if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
   window.dispatchEvent(new Event(DEVICE_SESSION_REJECTED_EVENT));
 };
