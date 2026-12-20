@@ -20,6 +20,12 @@
   --winter-ring-progress: #9fb4c6;
   --winter-paper: #fdfcfa;
   --winter-paper-edge: #e6e0d8;
+  --winter-row: linear-gradient(180deg, #f3f5f8, #eef1f5);
+  --winter-row-edge: #e2e7ee;
+  --winter-break: #f4f3f4;
+  --winter-break-edge: #e9e6e6;
+  --winter-current: linear-gradient(135deg, #49677f, #536e88);
+  --winter-current-edge: #aec3d6;
   --winter-snow: #ffffff;
   --winter-snow-shadow: rgba(100, 125, 155, 0.32);
 }
@@ -78,14 +84,14 @@
 }
 
 .teacher-app[data-season="winter"] .timer-main-shell .editorial-schedule-board .schedule-row {
-  border-color: #e9e6e6 !important;
-  background: #f4f3f4 !important;
+  border-color: var(--winter-break-edge) !important;
+  background: var(--winter-break) !important;
   box-shadow: none !important;
 }
 
 .teacher-app[data-season="winter"] .timer-main-shell .editorial-schedule-board .schedule-row:not(.schedule-row-compact) {
-  border-color: #e2e7ee !important;
-  background: linear-gradient(180deg, #f3f5f8, #eef1f5) !important;
+  border-color: var(--winter-row-edge) !important;
+  background: var(--winter-row) !important;
 }
 
 .teacher-app[data-season="winter"] .timer-main-shell .editorial-schedule-board :is(.schedule-row-title, .schedule-row-subject) {
@@ -97,14 +103,11 @@
   color: var(--winter-ink-secondary) !important;
 }
 
-/* 지금 수업: 새벽빛 강조. 색만으로 구분하지 않도록 기존 테두리·바깥 링을 함께 유지한다. */
+/* 스크롤 경계에서 잘리지 않도록 강조선을 행 안쪽에 그린다. */
 .teacher-app[data-season="winter"] .timer-main-shell .editorial-schedule-board .schedule-row.schedule-row-active {
-  border-color: #56718a !important;
-  background: linear-gradient(135deg, #5d7a91 0%, #7d93ad 60%, #b59fae 100%) !important;
-  box-shadow:
-    0 0 0 2px #ffffff,
-    0 0 0 5px rgba(93, 122, 145, 0.25),
-    0 12px 22px rgba(70, 90, 120, 0.22) !important;
+  border: 1px solid var(--winter-current-edge) !important;
+  background: var(--winter-current) !important;
+  box-shadow: inset 0 0 0 1px var(--winter-current-edge), inset 0 0 0 2px #fffdf4 !important;
 }
 
 .teacher-app[data-season="winter"] .timer-main-shell .editorial-schedule-board .schedule-row.schedule-row-active * {
@@ -159,7 +162,7 @@
 }
 
 /* 소복이 쌓인 눈: 시간표 카드와 아래 버튼 윗면 */
-.teacher-app[data-season="winter"] .timer-main-shell .editorial-schedule-board::after,
+.teacher-app[data-season="winter"]:not([data-christmas]) .timer-main-shell .editorial-schedule-board::after,
 .teacher-app[data-season="winter"] .timer-main-shell .editorial-utility-button::before {
   content: "";
   position: absolute;
@@ -318,4 +321,46 @@
   stroke: #8da3b8;
   stroke-width: 1.6;
   stroke-linecap: round;
+}
+
+.teacher-app[data-season="winter"][data-christmas],
+.teacher-app[data-season="winter"][data-christmas] .timer-main-shell {
+  --teacher-accent: #21664c;
+  --teacher-accent-pressed: #154838;
+  --winter-ring-track: #fff5df;
+  --winter-ring-progress: #28805b;
+  --winter-ink: #173f35;
+  --winter-slate: #a12a38;
+  --winter-paper: #fffdf4;
+  --winter-paper-edge: #e7d5ac;
+  --winter-row: #eef5f0;
+  --winter-row-edge: #d8e6dd;
+  --winter-break: #f7f4ed;
+  --winter-break-edge: #ebe5d8;
+  --winter-current: linear-gradient(115deg, #14513f, #287356);
+  --winter-current-edge: #eac472;
+}
+
+.teacher-app[data-season="winter"][data-christmas] .winter-scenery {
+  background: linear-gradient(#a6d0bf, #e1eee2 38%, #ffefd2 78%);
+}
+
+.teacher-app[data-season="winter"][data-christmas] .winter-mountain-far { fill: #abcac1; }
+.teacher-app[data-season="winter"][data-christmas] .winter-hill { fill: #85b2a0; }
+.teacher-app[data-season="winter"][data-christmas] .winter-tree { fill: #448064; }
+.teacher-app[data-season="winter"][data-christmas] .winter-cottage-wall { fill: #bf5451; }
+
+.teacher-app[data-season="winter"][data-christmas] .timer-main-shell .schedule-panel-header > time {
+  color: #a12a38 !important;
+}
+
+.teacher-app[data-season="winter"][data-christmas] .christmas-lights {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: min(8vh, 4.5rem);
+}
+
+.teacher-app[data-season="winter"][data-christmas] .student-character-showcase[data-fixed-facing][data-encounter="look"][data-encounter-phase="act"] .student-character-gesture {
+  transform: rotate(-6deg);
 }

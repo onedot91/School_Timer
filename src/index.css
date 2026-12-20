@@ -17091,6 +17091,26 @@ a[href]:active {
   padding: clamp(0.5rem, 1.4vw, 1.25rem);
 }
 
+.timer-watch-face[data-notifying] > span {
+  visibility: hidden;
+}
+
+.timer-main-shell .timer-notification .speech-card {
+  flex: none;
+  max-width: 100% !important;
+  padding: clamp(0.6rem, 3cqh, 1.25rem) clamp(1rem, 3cqw, 1.75rem) !important;
+  margin-bottom: clamp(1.5rem, 8cqh, 2.25rem);
+}
+
+.timer-notification .speech-card-text {
+  font-size: clamp(1.25rem, min(5.4cqw, 9cqh), 2.25rem);
+}
+
+.timer-notification .mascot-figure-stage {
+  width: min(76cqw, 60cqh, 20rem);
+  height: min(76cqw, 60cqh, 20rem);
+}
+
 .timer-main-shell .timer-ring-stage > .pointer-events-none.opacity-0 {
   overflow: clip;
 }
