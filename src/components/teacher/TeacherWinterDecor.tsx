@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import { ChristmasTrees, ChristmasLights } from './ChristmasDecor';
 import '../../teacherWinter.css';
 
 type Flake = {
@@ -176,7 +177,7 @@ function Cottage({ x, y, windows }: { x: number; y: number; windows: 1 | 2 }) {
   );
 }
 
-export function TeacherWinterScenery() {
+export function TeacherWinterScenery({ christmas = false }: { christmas?: boolean }) {
   return (
     <div aria-hidden="true" className="winter-scenery">
       <div className="winter-sun-haze" />
@@ -210,7 +211,9 @@ export function TeacherWinterScenery() {
           className="winter-snowfield-line"
           d="M0 238 C160 228 300 236 440 232 C580 228 720 224 860 230 C1000 236 1140 228 1280 232"
         />
+        {christmas && <ChristmasTrees />}
       </svg>
+      {christmas && <ChristmasLights />}
       <WinterSnowfall />
     </div>
   );

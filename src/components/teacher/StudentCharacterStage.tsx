@@ -7,7 +7,15 @@ const WALK_ANIMATIONS = ['studentCharacterWalkAcross', 'studentCharacterWalkDept
 type SpecialMotion = { src: string; scale: number; dx: number; dy: number };
 const motions: Record<string, SpecialMotion> = specialMotions;
 
-export default function StudentCharacterStage({ children, specialSchedule }: { children: ReactNode; specialSchedule?: SpecialMotionSchedule }) {
+export default function StudentCharacterStage({
+  children,
+  specialSchedule,
+  specialMotionsEnabled = true,
+}: {
+  children: ReactNode;
+  specialSchedule?: SpecialMotionSchedule;
+  specialMotionsEnabled?: boolean;
+}) {
   const stage = useRef<HTMLDivElement>(null);
   const fallbackSchedule = useRef<SpecialMotionSchedule | null>(null);
   if (!fallbackSchedule.current) fallbackSchedule.current = new SpecialMotionSchedule();
@@ -273,7 +281,7 @@ export default function StudentCharacterStage({ children, specialSchedule }: { c
         eater.node.dataset.chaseOffset = 'true';
         active.set(eater.node, { start: now, kind: 'chase', duration: plan.durationMs, partner: dough.node });
       }
-      nodes.forEach(node => {
+      if (specialMotionsEnabled) nodes.forEach(node => {
         if (!specialChoices.has(node)) {
           const box = getImageBox(node);
           if (box.right <= 0 || box.left >= innerWidth) return;
@@ -317,6 +325,6 @@ export default function StudentCharacterStage({ children, specialSchedule }: { c
       active.forEach((_, node) => reset(node));
       root.querySelectorAll<HTMLElement>('[data-spacing-wait]').forEach(node => delete node.dataset.spacingWait);
     };
-  }, [schedule]);
+  }, [schedule, specialMotionsEnabled]);
   return <div ref={stage} className="student-character-stage pointer-events-none absolute inset-0 overflow-hidden">{children}</div>;
 }
