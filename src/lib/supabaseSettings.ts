@@ -237,6 +237,9 @@ export const loadSharedSettings = async () => {
   return data?.value ?? null;
 };
 
+const studentViewHeaders = ({ actor }: StorageResponseContext): Record<string, string> =>
+  actor && /^(?:[1-9]|1[0-9]|2[0-3])$/.test(actor) ? { 'X-Storage-Student-View': actor } : {};
+
 const fetchSharedSettingsRow = async (context: StorageResponseContext, overview = false) => {
   if (!isSupabaseSettingsEnabled) return null;
   if (useServerProxy) {
@@ -244,7 +247,7 @@ const fetchSharedSettingsRow = async (context: StorageResponseContext, overview 
     const manifest = context.actor === '0' ? teacherReadManifest : overview ? undefined : studentReadManifest;
     const received = parseSettingsRow(await fetchJson(context.actor === '0' ? '/api/shared-settings?changes=1'
       : overview ? '/api/shared-settings?overview=1' : '/api/shared-settings', {
-      headers: { 'X-Storage-Projection': '1', 'X-Storage-Compact': '1', ...(context.actor !== '0' && !overview ? { 'X-Storage-Changes': '1', 'X-Storage-Bid-Items': '1' } : {}),
+      headers: { ...studentViewHeaders(context), 'X-Storage-Projection': '1', 'X-Storage-Compact': '1', ...(context.actor !== '0' && !overview ? { 'X-Storage-Changes': '1', 'X-Storage-Bid-Items': '1' } : {}),
         ...(manifest ? { 'X-Storage-Read-Manifest': JSON.stringify(manifest) } : {}) },
     }, true));
     if (received?.readManifest && !received.storagePatch?.complete && !manifest) throw new Error('SHARED_SETTINGS_INVALID_RESPONSE');
@@ -338,7 +341,7 @@ const fetchSharedSettingsUpdatedAt = async (context: StorageResponseContext): Pr
     // Student polling already schedules the next check with backoff after a failure.
     const retryNetwork = context.actor === null || context.actor === '0';
     const result: unknown = await fetchJson(`/api/shared-settings?metadata=1${readState
-      ? `&scoped=1${readState.bidItems ? '&bidItems=1' : ''}${readState.marker ? `&knownReadMarker=${readState.marker}` : ''}` : ''}`, undefined, retryNetwork);
+      ? `&scoped=1${readState.bidItems ? '&bidItems=1' : ''}${readState.marker ? `&knownReadMarker=${readState.marker}` : ''}` : ''}`, { headers: studentViewHeaders(context) }, retryNetwork);
     if (!isStorageResponseContextCurrent(context)) throw new StorageResponseActorChangedError();
     if (!isStorageRecord(result) || (result.updatedAt !== null && typeof result.updatedAt !== 'string')) throw new Error('SHARED_SETTINGS_INVALID_RESPONSE');
     if (readState?.marker && result.unchanged === true && result.readMarker === readState.marker) {

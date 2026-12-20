@@ -76,6 +76,7 @@ test('student reads keep the manifest of the cached parts and merge only the cha
   const replies: unknown[] = [];
   globalThis.fetch = async (input, init) => {
     const headers = new Headers(init?.headers);
+    assert.equal(headers.get('X-Storage-Student-View'), actor);
     requests.push({ url: String(input), manifest: headers.get('X-Storage-Read-Manifest'), changes: headers.get('X-Storage-Changes') });
     return Response.json(replies.shift());
   };
