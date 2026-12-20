@@ -71,6 +71,7 @@ const ACTION_TYPES = new Set([
   'choose_draw_character',
   'select_character',
   'claim_halloween_character',
+  'claim_christmas_character',
   'buy_house',
   'select_house',
   'buy_custom_house_coupon',
@@ -87,6 +88,8 @@ const ACTION_ERRORS = new Set([
   'CHARACTER_NOT_OWNED',
   'CHARACTER_CHOICE_PENDING',
   'HALLOWEEN_EVENT_ENDED',
+  'CHRISTMAS_EVENT_CLOSED',
+  'CHRISTMAS_EVENT_CLAIMED',
   'INVALID_CHARACTER_CHOICE',
   'CUSTOM_HOUSE_COUPON_OWNED',
   'CUSTOM_HOUSE_COUPON_REQUIRED',
@@ -163,7 +166,7 @@ const parseBody = (body: unknown) => {
   if (actionType === 'choose_draw_character'
     && (typeof Reflect.get(action as object, 'characterId') !== 'string'
       || typeof Reflect.get(action as object, 'drawRequestId') !== 'string')) return null;
-  if (actionType === 'claim_halloween_character' && typeof Reflect.get(action as object, 'characterId') !== 'string') return null;
+  if ((actionType === 'claim_halloween_character' || actionType === 'claim_christmas_character') && typeof Reflect.get(action as object, 'characterId') !== 'string') return null;
   return { studentNumber, requestId, action: action as StudentEconomyApiAction } as const;
 };
 
