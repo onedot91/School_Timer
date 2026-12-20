@@ -535,11 +535,25 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     response.status(503).json({ error: 'SHARED_SETTINGS_NOT_CONFIGURED' });
     return;
   }
-  const session = getDeviceSession(request.headers, configuration.sessionSecret);
-  if (!session) {
+  const device = getDeviceSession(request.headers, configuration.sessionSecret);
+  if (!device) {
     response.status(401).json({ error: 'DEVICE_REGISTRATION_REQUIRED' });
     return;
   }
+  // A registered teacher keeps the teacher cookie when opening a student's screen.
+  // Narrow only settings reads. Commands and receipts still use the authenticated device.
+  const view = request.method === 'GET' && request.query?.requestId === undefined
+    ? Object.entries(request.headers ?? {}).find(([name]) => name.toLowerCase() === 'x-storage-student-view')?.[1]
+    : undefined;
+  if (view !== undefined && (typeof view !== 'string' || !/^(?:[1-9]|1[0-9]|2[0-3])$/.test(view))) {
+    response.status(400).json({ error: 'INVALID_STUDENT_VIEW' }); return;
+  }
+  if (device.role === 'student' && view !== undefined && Number(view) !== device.studentNumber) {
+    response.status(403).json({ error: 'STUDENT_FORBIDDEN' }); return;
+  }
+  const session = device.role === 'teacher' && view !== undefined
+    ? { role: 'student' as const, studentNumber: Number(view), expiresAt: device.expiresAt }
+    : device;
   if (request.method === 'POST' || (request.method === 'GET' && request.query?.requestId !== undefined)) {
     if (request.method === 'POST' && isCrossSiteRequest(request.headers)) {
       response.status(403).json({ error: 'CROSS_SITE_REQUEST_BLOCKED' }); return;
