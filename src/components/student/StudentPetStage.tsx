@@ -7,7 +7,7 @@ import {
   type StudentPetState,
 } from '../../lib/studentPet';
 import type { StudentEmotionDefinition } from '../../lib/studentEmotion';
-import { STUDENT_CHARACTER_PRIZES, STUDENT_HOUSE_DESIGNS, type StudentCharacterPrizeId, type StudentCustomHouseTheme, type StudentHouseDesignId } from '../../lib/studentEconomy';
+import { STUDENT_CHARACTER_SKINS, STUDENT_HOUSE_DESIGNS, type StudentCharacterPrizeId, type StudentCustomHouseTheme, type StudentHouseDesignId } from '../../lib/studentEconomy';
 import { getPetSpriteSheet } from '../../lib/petSprites';
 import { isStudentFeatureOpen } from '../../lib/studentFeatureRelease';
 import { StudentEmotionOrbVisual } from './StudentEmotionOrb';
@@ -54,7 +54,7 @@ export default function StudentPetStage({ pet, hasUnreadMail, isHouseRepaired, a
   const hasActivePet = pet.petKind !== null && isStudentFeatureOpen('petEgg');
   const petKind = getStudentPetKind(pet.petKind);
   const petSpriteSheet = getPetSpriteSheet(pet.petKind);
-  const activeCharacter = STUDENT_CHARACTER_PRIZES.find((character) => character.id === activeCharacterId);
+  const activeCharacter = STUDENT_CHARACTER_SKINS.find((character) => character.id === activeCharacterId);
   const activeHouse = STUDENT_HOUSE_DESIGNS.find((house) => house.id === activeHouseId);
   const activeHouseStageStyle: CSSProperties | undefined = activeHouse ? {
     width: `${activeHouse.stagePosition.width}%`,

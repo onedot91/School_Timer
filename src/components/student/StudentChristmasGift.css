@@ -1,0 +1,86 @@
+.student-gift-backdrop {
+  background: rgb(9 39 32 / 52%);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.student-gift {
+  position: relative;
+  width: min(100%, 43rem);
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(12px, 2.6dvh, 24px);
+  border-radius: 26px;
+  border: 2px solid #f1d698;
+  box-shadow: 0 18px 60px #041b2240;
+  color: #174a38;
+  background: #fffaf0;
+  text-align: center;
+  word-break: keep-all;
+}
+.student-gift h2 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  margin: 0 2.5rem .8rem;
+  font-size: clamp(1.15rem, 3.6dvh, 1.65rem);
+  font-weight: 800;
+  line-height: 1.4;
+}
+.student-gift h2 svg { flex: none; color: #b32737; }
+.student-gift-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(7px, 1.6dvh, 14px);
+}
+.student-gift-options button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: .25rem;
+  min-height: 44px;
+  padding: .45rem .25rem;
+  border: 2px solid #e8deca;
+  border-radius: 17px;
+  background: white;
+  color: #403025;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+.student-gift-options img { width: 100%; height: clamp(85px, 23dvh, 173px); object-fit: contain; }
+.student-gift-options button:hover:enabled { border-color: #77a38b; }
+.student-gift-options button[aria-pressed="true"] {
+  color: #11553e;
+  background: #e7f6e9;
+  border-color: #176346;
+  box-shadow: inset 0 0 0 1px #176346;
+}
+.student-gift-options svg {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  padding: 3px;
+  border-radius: 50%;
+  color: white;
+  background: #176346;
+  stroke-width: 3;
+}
+.student-gift-receive {
+  margin-top: .8rem;
+  min-height: 46px;
+  width: min(100%, 17rem);
+  background: #ac2432;
+  color: white;
+  font-size: 1.125rem;
+  font-weight: 750;
+  border-radius: 50px;
+}
+.student-gift-receive:disabled { background: #e9e5db; color: #645f55; }
+.student-gift button:focus-visible { outline: 3px solid #2067b1; outline-offset: 2px; }
+@media (max-width: 34rem) {
+  .student-gift-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .student-gift-options img { height: clamp(72px, 14dvh, 132px); }
+  .student-gift h2 svg { display: none; }
+}

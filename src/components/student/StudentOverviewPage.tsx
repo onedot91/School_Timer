@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Check, ClipboardCheck, Lock, Sparkles, X } from 'lucide-react';
 import type { StudentEmotionDefinition } from '../../lib/studentEmotion';
 import {
@@ -18,7 +18,7 @@ import StudentPetPortrait from './StudentPetPortrait';
 import StudentPetStage from './StudentPetStage';
 import {
   DEFAULT_STUDENT_CHARACTER,
-  STUDENT_CHARACTER_PRIZES,
+  STUDENT_CHARACTER_SKINS,
   STUDENT_HOUSE_DESIGNS,
   type StudentCharacterPrizeId,
   type StudentCustomHouseDesign,
@@ -33,7 +33,10 @@ import StableLabel from '../StableLabel';
 import { CLASS_PREP_BLOCKED_MESSAGE } from '../../lib/classPrepGuard';
 import { useIsClassPrepBlocking } from '../../lib/classPrepGuardContext';
 
+const StudentChristmasGift = lazy(() => import('./StudentChristmasGift'));
+
 interface StudentOverviewPageProps {
+  onClaimChristmasGift?: (id: StudentCharacterPrizeId) => Promise<boolean>;
   studentNumber: number;
   profileAssignments: FailureProfileAssignments;
   balance: number;
@@ -84,6 +87,7 @@ export default function StudentOverviewPage({
   ownedCharacterIds,
   activeCharacterId,
   isCharacterSaving,
+  onClaimChristmasGift,
   ownedHouseIds,
   activeHouseId,
   customHouseDesign,
@@ -110,6 +114,7 @@ export default function StudentOverviewPage({
   const [petNameDraft, setPetNameDraft] = useState(pet.name);
   const [petError, setPetError] = useState('');
   const [isSkinDialogOpen, setIsSkinDialogOpen] = useState(false);
+  const [dismissedGiftFor, setDismissedGiftFor] = useState<number | null>(null);
   const [skinError, setSkinError] = useState('');
   const [isHouseDialogOpen, setIsHouseDialogOpen] = useState(false);
   const [houseError, setHouseError] = useState('');
@@ -122,7 +127,7 @@ export default function StudentOverviewPage({
   // The hatch scene and naming the hatched pet are required steps, so they cannot be dismissed.
   const isNamingPet = activePetDialog === 'name' || activePetDialog === 'hatching';
   const eggStage = getStudentPetEggStage(pet.fedAmount);
-  const ownedCharacters = STUDENT_CHARACTER_PRIZES.filter((character) => ownedCharacterIds.includes(character.id));
+  const ownedCharacters = STUDENT_CHARACTER_SKINS.filter((character) => ownedCharacterIds.includes(character.id));
   const ownedHouses = STUDENT_HOUSE_DESIGNS.filter((house) => ownedHouseIds.includes(house.id));
 
   useEffect(() => () => window.clearTimeout(hatchTimerRef.current), []);
@@ -284,6 +289,13 @@ export default function StudentOverviewPage({
           onOpen={onOpenStore}
         />
       </div>
+
+      {dismissedGiftFor !== studentNumber && onClaimChristmasGift && !needsPetName && !activePetDialog && !isSkinDialogOpen && !isHouseDialogOpen && (
+        <Suspense fallback={null}>
+          <StudentChristmasGift key={studentNumber} onClaim={onClaimChristmasGift} isSaving={isCharacterSaving}
+            onClose={() => setDismissedGiftFor(studentNumber)} />
+        </Suspense>
+      )}
 
       {isSkinDialogOpen ? (
         <div className="student-pet-dialog-backdrop" role="presentation" onClick={closeSkinDialog}>
