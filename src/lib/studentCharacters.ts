@@ -22,6 +22,37 @@ export interface StudentCharacter {
   walkSeconds?: number;
 }
 
+// 크리스마스 그림은 원화와 달리 모두 바로 서 있다. 옆모습은 원본 파일 기준 방향이다.
+const christmasFacingLeft = new Set([
+  'student-2-astronaut', 'student-2-runner', 'student-4-additional',
+  'student-6-additional', 'student-7-orange-car', 'student-7-additional', 'student-10-additional',
+  'student-11-additional-2', 'student-12-dough-eater', 'student-12-clover', 'student-13-earth-robot',
+  'student-13-additional-2', 'student-22-additional',
+]);
+
+// 글자, 태극 문양과 좌우 말풍선이 있는 캐릭터는 뒤돌아볼 때도 반전하지 않는다.
+const christmasFixedFacing = new Set([
+  'student-1-tiger', 'student-3-vending-machine', 'student-8-taegeuk', 'student-12-additional',
+]);
+
+function getChristmasWalkTransform(id: string) {
+  if (christmasFixedFacing.has(id)) return { left: 'none', right: 'none' };
+  return christmasFacingLeft.has(id)
+    ? { left: 'none', right: 'scaleX(-1)' }
+    : { left: 'scaleX(-1)', right: 'none' };
+}
+
+// 말풍선이 원화에 그려진 두 캐릭터도 크리스마스 의상을 유지한다.
+export const getChristmasCharacter = (character: StudentCharacter): StudentCharacter => ({
+  ...character,
+  imageSrc: `/student-characters/christmas/${character.id}.webp`,
+  walkTransform: getChristmasWalkTransform(character.id),
+  speechTop: undefined,
+  speechImageSrc: undefined,
+  speechImageAlt: undefined,
+  speech: character.id === 'student-2-astronaut' ? '쉿!' : character.speech,
+});
+
 export const STUDENT_CHARACTER_WALK_SECONDS = 34;
 
 export const STUDENT_CHARACTERS: StudentCharacter[] = [

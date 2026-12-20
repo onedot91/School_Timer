@@ -192,6 +192,19 @@ export const STUDENT_CHARACTER_PRIZES = [
   { id: 'character-133', name: '늑대인간 고마', imageSrc: '/goma-skins/halloween-werewolf-goma.png' },
 ] as const;
 
+export const CHRISTMAS_GOMA_SKINS = [
+  { id: 'character-134', name: '산타 고마', imageSrc: '/goma-skins/christmas-santa-goma.webp' },
+  { id: 'character-135', name: '루돌프 고마', imageSrc: '/goma-skins/christmas-reindeer-goma.webp' },
+  { id: 'character-136', name: '눈사람 고마', imageSrc: '/goma-skins/christmas-snowman-goma.webp' },
+  { id: 'character-137', name: '트리 고마', imageSrc: '/goma-skins/christmas-tree-goma.webp' },
+  { id: 'character-138', name: '쿠키 고마', imageSrc: '/goma-skins/christmas-cookie-goma.webp' },
+  { id: 'character-139', name: '호두까기 병정 고마', imageSrc: '/goma-skins/christmas-nutcracker-goma.webp' },
+] as const;
+
+// 선물은 소장 목록과 착용에만 포함하고, 일반 뽑기 후보와 분리한다.
+export const STUDENT_CHARACTER_SKINS = [...STUDENT_CHARACTER_PRIZES, ...CHRISTMAS_GOMA_SKINS] as const;
+export const isChristmasGiftOpen = (dateKey: string) => dateKey >= '2026-12-21' && dateKey <= '2026-12-25';
+
 // 할로윈 스킨은 공개일(한국 날짜) 전에는 뽑기·도감에 나오지 않고, 공개일부터 일반 스킨처럼 뽑을 수 있다.
 // 무료로 하나 고르는 할로윈 이벤트는 끝났다. 이미 받은 스킨과 halloweenCharacterClaimed 기록은 그대로 보존한다.
 export const STUDENT_HALLOWEEN_SKIN_RELEASE_DATE_KEY = '2026-10-30';
@@ -254,7 +267,7 @@ export type StudentShopItemId = string;
 export type StudentStockId = (typeof STUDENT_STOCKS)[number]['id'];
 export type StudentInvestmentStage = 'big_rise' | 'rise' | 'flat' | 'fall' | 'big_fall';
 export type StudentInvestmentRounding = 'round' | 'floor' | 'ceil';
-export type StudentCharacterPrizeId = (typeof STUDENT_CHARACTER_PRIZES)[number]['id'];
+export type StudentCharacterPrizeId = (typeof STUDENT_CHARACTER_SKINS)[number]['id'];
 export type StudentHouseDesignId = (typeof STUDENT_HOUSE_DESIGNS)[number]['id'];
 export type StudentCustomHouseTheme = 'natural' | 'blue' | 'green';
 
@@ -324,6 +337,7 @@ export interface StudentEconomyState {
   characterFreeDrawAvailable: boolean;
   pendingCharacterChoice: StudentCharacterChoice | null;
   halloweenCharacterClaimed: boolean;
+  christmas2026Claimed: boolean;
   ownedHouseIds: StudentHouseDesignId[];
   activeHouseId: StudentHouseDesignId | 'custom' | null;
   hasCustomHouseCoupon: boolean;
@@ -445,6 +459,7 @@ export type StudentEconomyAction =
   | { type: 'draw_character' }
   | { type: 'choose_draw_character'; drawRequestId: string; characterId: StudentCharacterPrizeId }
   | { type: 'select_character'; characterId: StudentCharacterPrizeId | null }
+  | { type: 'claim_christmas_character'; characterId: StudentCharacterPrizeId }
   | { type: 'claim_halloween_character'; characterId: StudentCharacterPrizeId }
   | { type: 'buy_house'; houseId: StudentHouseDesignId }
   | { type: 'select_house'; houseId: StudentHouseDesignId | 'custom' | null }
@@ -482,7 +497,7 @@ export interface TeacherCurrencyDeductionResult {
 const MAX_PROCESSED_REQUESTS = 24;
 const MAX_STOCK_MARKET_HISTORY = 30;
 const STOCK_IDS = new Set<string>(STUDENT_STOCKS.map((stock) => stock.id));
-const CHARACTER_IDS = new Set<string>(STUDENT_CHARACTER_PRIZES.map((character) => character.id));
+const CHARACTER_IDS = new Set<string>(STUDENT_CHARACTER_SKINS.map((character) => character.id));
 const HOUSE_IDS = new Set<string>(STUDENT_HOUSE_DESIGNS.map((house) => house.id));
 const INVESTMENT_STAGES = new Set<StudentInvestmentStage>(['big_rise', 'rise', 'flat', 'fall', 'big_fall']);
 
@@ -727,6 +742,7 @@ export const createStudentEconomyState = (): StudentEconomyState => ({
   characterFreeDrawAvailable: true,
   pendingCharacterChoice: null,
   halloweenCharacterClaimed: false,
+  christmas2026Claimed: false,
   ownedHouseIds: [],
   activeHouseId: null,
   hasCustomHouseCoupon: false,
@@ -783,6 +799,8 @@ export const normalizeStudentEconomyState = (value: unknown): StudentEconomyStat
       && /^[a-zA-Z0-9-]+$/.test(candidate.drawRequestId) && characterIds.length > 0
       ? { drawRequestId: candidate.drawRequestId, characterIds } : null,
     halloweenCharacterClaimed: source.halloweenCharacterClaimed === true,
+    christmas2026Claimed: source.christmas2026Claimed === true
+      || CHRISTMAS_GOMA_SKINS.some(skin => ownedCharacterIds.includes(skin.id)),
     ownedHouseIds: normalizeIdList<StudentHouseDesignId>(source.ownedHouseIds, HOUSE_IDS),
     activeHouseId: source.activeHouseId === 'custom' || (typeof source.activeHouseId === 'string' && HOUSE_IDS.has(source.activeHouseId))
       ? source.activeHouseId as StudentHouseDesignId | 'custom'
@@ -1291,6 +1309,18 @@ export const applyStudentEconomyAction = ({
       activeCharacterId: character.id,
     };
     message = `${character.name} 스킨을 뽑았습니다.`;
+  } else if (action.type === 'claim_christmas_character') {
+    if (!isChristmasGiftOpen(todayDateKey)) throw new Error('CHRISTMAS_EVENT_CLOSED');
+    if (state.christmas2026Claimed) throw new Error('CHRISTMAS_EVENT_CLAIMED');
+    const skin = CHRISTMAS_GOMA_SKINS.find(candidate => candidate.id === action.characterId);
+    if (!skin || state.pendingCharacterChoice?.characterIds.includes(skin.id)) throw new Error('INVALID_CHARACTER_CHOICE');
+    nextState = {
+      ...state,
+      christmas2026Claimed: true,
+      ownedCharacterIds: [...state.ownedCharacterIds, skin.id],
+      activeCharacterId: skin.id,
+    };
+    message = skin.name + '를 받았어요!';
   } else if (action.type === 'claim_halloween_character') {
     // 이벤트가 끝난 뒤 예전 화면에서 들어온 요청은 아무것도 바꾸지 않고 거절한다.
     throw new Error('HALLOWEEN_EVENT_ENDED');

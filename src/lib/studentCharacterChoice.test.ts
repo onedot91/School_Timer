@@ -77,7 +77,7 @@ test('초성 후보는 미보유 세 개이며 새로고침과 같은 요청 재
   assert.equal(result.wallet, 0);
   assert.equal(choice.characterIds.length, 3);
   assert.equal(new Set(choice.characterIds).size, 3);
-  assert.ok(choice.characterIds.every((id) => !owned.includes(id)));
+  assert.ok(choice.characterIds.every((id) => !owned.some(ownedId => ownedId === id)));
   assert.deepEqual(result.state.ownedCharacterIds, owned);
   const reloaded = normalizeStudentEconomyState(JSON.parse(JSON.stringify(result.state)));
   assert.deepEqual(reloaded.pendingCharacterChoice, choice);

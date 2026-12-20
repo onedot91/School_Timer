@@ -27,6 +27,7 @@ const ECONOMY_ACTION_STARTS_NEW_WORK: Record<StudentEconomyAction['type'], boole
   choose_draw_character: false,
   select_character: false,
   claim_halloween_character: false,
+  claim_christmas_character: false,
   buy_house: true,
   select_house: false,
   buy_custom_house_coupon: true,

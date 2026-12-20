@@ -861,7 +861,7 @@ test('10개 확률 구간은 일반 6개·초성 선택 3개·더블 1개이며 
 test('더블 캡슐도 중복 스킨을 제외하고 같은 요청을 다시 차감하거나 지급하지 않는다', () => {
   const before = { characterFreeDrawAvailable: false, ownedCharacterIds: STUDENT_CHARACTER_PRIZES.slice(0, 12).map((prize) => prize.id) };
   const result = applyStudentEconomyAction({ state: before, action: { type: 'draw_character' }, wallet: 200, availableWallet: 200, requestId: 'double-idempotent-request', characterDrawRoll: 0 });
-  const newIds = result.state.ownedCharacterIds.filter((id) => !before.ownedCharacterIds.includes(id));
+  const newIds = result.state.ownedCharacterIds.filter((id) => !before.ownedCharacterIds.some(ownedId => ownedId === id));
   assert.equal(newIds.length, 2);
   const repeated = applyStudentEconomyAction({ state: result.state, action: { type: 'draw_character' }, wallet: result.wallet, availableWallet: result.wallet, requestId: 'double-idempotent-request', characterDrawRoll: 9 });
   assert.equal(repeated.applied, false);
