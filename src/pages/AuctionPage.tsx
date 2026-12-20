@@ -136,6 +136,7 @@ import {
 } from '../lib/studentPet';
 import {
   applyStudentEconomyAction,
+  isChristmasGiftOpen,
   getStudentEconomyState,
   loadStoredStudentStockMarket,
   loadStoredStudentShopCatalog,
@@ -2408,6 +2409,7 @@ export default function AuctionPage({ studentNumber, entryStartedAt }: AuctionPa
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
       const storageMessage = storageAvailabilityMessage(error);
+      if (message === 'CHRISTMAS_EVENT_CLAIMED') void refreshAuctionState({ forceFull: true });
       const rejectionMessage = storageMessage ? null : getStudentEconomyRejectionMessage(message, action.type);
       if (rejectionMessage && shouldToastStudentEconomyResult(action.type)) {
         showWarningToast(rejectionMessage);
@@ -2491,6 +2493,12 @@ export default function AuctionPage({ studentNumber, entryStartedAt }: AuctionPa
             ownedCharacterIds={studentEconomy.ownedCharacterIds}
             activeCharacterId={studentEconomy.activeCharacterId}
             isCharacterSaving={isEconomySaving}
+            onClaimChristmasGift={!isLoading && appDataMode !== 'readonly' && !studentEconomy.christmas2026Claimed
+              && isChristmasGiftOpen(getKoreanDateKey()) && !isClassPrepBlocking && !activeModal
+              && !isDonationOpen && !unavailableStudentFeature
+              && (isEconomySaving || !isSupabaseSettingsEnabled || !hasUnconfirmedStudentEconomyDraft(studentNumber))
+                ? characterId => runStudentEconomyAction({ type: 'claim_christmas_character', characterId })
+                : undefined}
             ownedHouseIds={studentEconomy.ownedHouseIds}
             activeHouseId={studentEconomy.activeHouseId}
             customHouseDesign={studentEconomy.customHouseDesign}

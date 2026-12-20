@@ -21,6 +21,7 @@ import { isReadOnlyDataMode } from '../lib/dataMode';
 import StudentCharacterStage from '../components/teacher/StudentCharacterStage';
 import { SpecialMotionSchedule } from '../components/teacher/studentCharacterSpecialMotion';
 import { TeacherHalloweenPumpkin, TeacherHalloweenScenery } from '../components/teacher/TeacherHalloweenDecor';
+import { ChristmasWreath } from '../components/teacher/ChristmasDecor';
 import { TeacherWinterDateFlake, TeacherWinterEarmuffs, TeacherWinterScenery } from '../components/teacher/TeacherWinterDecor';
 import { getTeacherSeasonalTheme } from '../lib/seasonalTheme';
 import StudentCharacterPeek from '../components/teacher/StudentCharacterPeek';
@@ -179,6 +180,7 @@ import {
 import {
   getStudentCharacterRoster,
   STUDENT_CHARACTERS,
+  getChristmasCharacter,
   STUDENT_CHARACTER_WALK_SECONDS,
   type StudentCharacter,
 } from '../lib/studentCharacters';
@@ -3840,6 +3842,7 @@ const getShuffledStudentCharacters = (characters: StudentCharacter[], seedValue:
 };
 
 function StudentCharacterShowcase({
+  christmas,
   character,
   timerType,
   direction,
@@ -3851,6 +3854,7 @@ function StudentCharacterShowcase({
   onWalkComplete,
   lane,
 }: {
+  christmas: boolean;
   character: StudentCharacter;
   timerType: TimerType;
   direction: 'left' | 'right';
@@ -3870,7 +3874,7 @@ function StudentCharacterShowcase({
       : timerType === 'break'
         ? '쉬는시간'
         : '일정 없음';
-  const shouldUseSpeechImage = shouldSpeak && isSpeechImageReady;
+  const shouldUseSpeechImage = shouldSpeak && isSpeechImageReady && Boolean(character.speechImageSrc);
   const imageTransform = character.walkTransform?.[direction] || (direction === 'left' ? 'scaleX(-1)' : 'none');
   const frameStyle = {
     '--student-character-lane': lane,
@@ -3913,6 +3917,7 @@ function StudentCharacterShowcase({
       }}
       data-direction={direction}
       data-character-id={character.id}
+      data-fixed-facing={(christmas && character.walkTransform?.left === 'none' && character.walkTransform.right === 'none') || undefined}
       data-special-image-name={character.imageSrc.split('/').pop()}
       data-walk-style={character.walkStyle}
       data-walk-lane={lane}
@@ -3950,7 +3955,7 @@ function StudentCharacterShowcase({
                     draggable={false}
                     onError={() => onImageError(character.id)}
                   />
-                  {character.id === 'student-12-dough-eater' ? (
+                  {!christmas && character.id === 'student-12-dough-eater' ? (
                     <img
                       src="/student-characters/character-12-eating-wide.png"
                       alt=""
@@ -4488,7 +4493,6 @@ export default function TimerPage() {
   const awardPresentationRef = useRef(awardPresentation);
   awardPresentationRef.current = awardPresentation;
   const awardQueueAdvanceRef = useRef<{ key: string; dueAt: number } | null>(null);
-  const [characterImageError, setCharacterImageError] = useState(false);
   const [scheduleFocusTick, setScheduleFocusTick] = useState(() => getServerSyncedNow());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const settingsTriggerRef = useRef<HTMLButtonElement>(null);
@@ -8269,6 +8273,7 @@ export default function TimerPage() {
   const today = adjustedScheduleNow.getDay();
   const seasonalTheme = getTeacherSeasonalTheme(adjustedScheduleNow);
   const isHalloweenTheme = seasonalTheme === 'halloween';
+  const isChristmas = seasonalTheme === 'christmas';
   const isWinterTheme = seasonalTheme === 'winter';
   const scheduleMonthDayLabel = adjustedScheduleNow.toLocaleDateString('ko-KR', {
     month: 'long',
@@ -8332,8 +8337,6 @@ export default function TimerPage() {
   let characterMotionStyle: React.CSSProperties = {};
   let speechBubbleSizeClass = "px-7 py-4 md:px-10 md:py-6";
   let speechTextSizeClass = "text-2xl md:text-4xl";
-  let characterWrapSizeClass = "w-48 h-48 md:w-64 md:h-64";
-  let characterImageScaleClass = "scale-[1.15] md:scale-[1.25]";
   const isScheduleBreak = timerType === 'break';
   const isScheduleLunch = timerType === 'lunch';
   const shouldShowMorningReading = timerType === 'morning' && !isScheduleIdle;
@@ -8406,12 +8409,13 @@ export default function TimerPage() {
   const showTimerNotification = !isScheduleLunch && (showCharacter || showClassEndImage);
   const timerNotificationMessage = activeClassEndImage?.message ?? characterMessage;
   const timerNotificationTextColorClass = showClassEndImage ? 'teacher-tone-text-accent' : colorClass;
-  const timerNotificationImageSrc = showClassEndImage
+  const defaultNotificationImage = showClassEndImage
     ? '/first-break-bear.png?v=20260527'
     : '/character.png?v=20260301';
-  const timerNotificationImageAlt = showClassEndImage
-    ? 'class end notification'
-    : 'character notification';
+  const christmasNotificationImage = showClassEndImage
+    ? '/teacher-christmas/milk.webp'
+    : '/teacher-christmas/announcement.webp';
+  const timerNotificationImageSrc = isChristmas ? christmasNotificationImage : defaultNotificationImage;
 
   if (showTimerNotification && displayIsRunning) {
     const bobOffset = Math.sin((displayTimeLeft || 0) * 0.8) * 10;
@@ -11887,13 +11891,13 @@ export default function TimerPage() {
 
   return (
     <MotionConfig reducedMotion="never">
-    <div className="mascot-app teacher-app h-[100dvh] w-full overflow-hidden" data-season={seasonalTheme ?? undefined}>
+    <div className="mascot-app teacher-app h-[100dvh] w-full overflow-hidden" data-season={isChristmas ? 'winter' : seasonalTheme ?? undefined} data-christmas={isChristmas || undefined}>
       {teacherRefreshPending && !isSettingsOpen && <div className="fixed left-1/2 top-3 z-40 flex -translate-x-1/2 items-center gap-3 rounded-2xl border bg-[var(--teacher-surface)] px-4 py-2 shadow" role="status">
         <span>저장됨 · 화면 갱신 중</span>
         <button type="button" className="min-h-11 rounded-full border px-4 font-bold" onClick={() => void refreshTeacherSavedState()}>다시 불러오기</button>
       </div>}
       <div className={`mascot-shell editorial-main-shell timer-main-shell relative flex h-full w-full max-w-none flex-col overflow-hidden rounded-none shadow-none transition-colors duration-1000 ${bgClass} ${isScheduleIdle ? 'timer-idle-state' : ''} ${isQuestionSubmissionPanelOpen ? 'question-submission-panel-open' : ''}`}>
-        {isWinterTheme ? <TeacherWinterScenery /> : null}
+        {(isWinterTheme || isChristmas) && <TeacherWinterScenery christmas={isChristmas} />}
         <style>{`
           @keyframes noticeFadeIn {
             0% {
@@ -11943,11 +11947,12 @@ export default function TimerPage() {
         {noticeBanner}
         <div className="editorial-home-layout flex-1 flex min-h-0 flex-col lg:grid lg:grid-cols-[minmax(0,1.36fr)_minmax(22.75rem,28rem)] xl:grid-cols-[minmax(0,1.5fr)_minmax(24rem,29.5rem)] 2xl:grid-cols-[minmax(0,1.56fr)_minmax(24.5rem,30rem)]">
           {!isSettingsOpen && !isSettingsMaterialMounted ? (
-            <StudentCharacterStage specialSchedule={specialMotionScheduleRef.current}>
+            <StudentCharacterStage specialMotionsEnabled={!isChristmas} specialSchedule={specialMotionScheduleRef.current}>
               {activeStudentCharacterWalkers.map((walker) => (
                 <React.Fragment key={walker.renderKey}>
                   <StudentCharacterShowcase
-                    character={walker.character}
+                    christmas={isChristmas}
+                    character={isChristmas ? getChristmasCharacter(walker.character) : walker.character}
                     lane={walker.lane}
                     timerType={timerType}
                     direction={walker.direction}
@@ -11961,7 +11966,8 @@ export default function TimerPage() {
                 </React.Fragment>
               ))}
               <StudentCharacterPeek
-                characters={visibleStudentCharacters}
+                key={seasonalTheme ?? 'default'}
+                characters={isChristmas ? visibleStudentCharacters.map(getChristmasCharacter) : visibleStudentCharacters}
                 busyCharacterIds={activeStudentCharacterWalkers.map((walker) => walker.character.id)}
                 enabled={canShowStudentCharacter}
                 onActiveChange={handleStudentCharacterPeekActiveChange}
@@ -12148,6 +12154,7 @@ export default function TimerPage() {
                 />
               </svg>
               {isHalloweenTheme ? <TeacherHalloweenPumpkin /> : null}
+              {isChristmas && <ChristmasWreath />}
               {isWinterTheme ? <TeacherWinterEarmuffs /> : null}
               {shouldShowMorningReading ? (
                 <button
@@ -12169,6 +12176,7 @@ export default function TimerPage() {
                 <button
                   type="button"
                   onClick={toggleNoticeFromTimerCenter}
+                  data-notifying={showTimerNotification || undefined}
                   className={`timer-watch-face timer-watch-notice-button timer-watch-face-${
                     isScheduleIdle
                       ? 'idle'
@@ -12195,8 +12203,8 @@ export default function TimerPage() {
               )}
 
               {/* Character Notification Overlay (kept within the ring stage so it does not cover the timer text) */}
-              <div className={`pointer-events-none absolute inset-x-0 top-0 z-20 flex h-full items-center justify-center px-4 pb-6 pt-3 transition-[opacity,transform] duration-500 md:pb-8 md:pt-4 ${showTimerNotification ? 'opacity-100 scale-100' : 'opacity-0 scale-90'}`}>
-                <div className="pointer-events-none flex flex-col items-center">
+              <div className={`timer-notification pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-4 transition-[opacity,transform] duration-500 ${showTimerNotification ? 'opacity-100 scale-100' : 'opacity-0 scale-90'}`}>
+                <div className="pointer-events-none flex h-full w-full flex-col items-center justify-center">
                   {/* Speech Bubble */}
                   {showTimerNotification ? (
                     <div className={`speech-card relative mb-4 max-w-[min(92vw,56rem)] rounded-3xl border-4 border-[var(--teacher-border)] bg-white text-center shadow-xl md:mb-6 ${speechBubbleSizeClass}`}>
@@ -12207,24 +12215,19 @@ export default function TimerPage() {
                     </div>
                   ) : null}
 
-                  {/* Character Image or Placeholder */}
-                  <div className={`mascot-figure-stage relative shrink-0 ${characterWrapSizeClass}`} style={characterMotionStyle}>
-                    {characterImageError && (
-                      <div className="absolute inset-0 flex flex-col items-center justify-center rounded-3xl border-2 border-dashed border-[#8A6347]/40 bg-[#8A6347]/10 text-[var(--teacher-text-secondary)]/60">
-                        <span className="mb-2 text-5xl md:text-7xl">?</span>
-                        <span className="text-center text-sm font-bold leading-tight md:text-base">Character<br/>Area</span>
-                      </div>
-                    )}
+                  <div className="mascot-figure-stage relative min-h-0" style={characterMotionStyle}>
                     <img
+                      key={timerNotificationImageSrc}
                       src={timerNotificationImageSrc}
-                      alt={timerNotificationImageAlt}
-                      className={`absolute inset-0 z-10 h-full w-full object-contain drop-shadow-2xl ${characterImageScaleClass}`}
+                      alt={showClassEndImage ? '우유 상자를 든 곰' : '확성기를 든 곰'}
+                      className="h-full w-full object-contain drop-shadow-xl"
                       referrerPolicy="no-referrer"
-                      onLoad={() => setCharacterImageError(false)}
-                      onError={(e) => {
-                        // Fallback if image is not found
-                        setCharacterImageError(true);
-                        (e.target as HTMLImageElement).style.display = 'none';
+                      onError={({ currentTarget }) => {
+                        if (currentTarget.getAttribute('src') !== defaultNotificationImage) {
+                          currentTarget.src = defaultNotificationImage;
+                        } else {
+                          currentTarget.hidden = true;
+                        }
                       }}
                     />
                   </div>
