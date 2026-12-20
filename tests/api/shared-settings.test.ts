@@ -1834,3 +1834,38 @@ test('조회 실패 진단은 단계와 시간만 남기고 원문·학생 내�
     assert.equal(Reflect.get(log.mock.calls[1].arguments[1], 'code'), 'STORAGE_DATABASE_HTTP_503');
   });
 });
+
+test('teacher viewing an ordinary student reads only that scope and student cookies cannot switch numbers', async () => {
+  await withEnvironment(async () => {
+    const previous = process.env.STORAGE_PROTOCOL_VERSION;
+    const original = globalThis.fetch;
+    const fake = createStorageV2Fixture({ studentPets: { '7': { name: 'own' }, '8': { name: 'other' } } });
+    const calls: string[] = [];
+    process.env.STORAGE_PROTOCOL_VERSION = '2';
+    globalThis.fetch = async (url, options) => {
+      calls.push(String(url).split('/').pop() ?? '');
+      return fake.fetch(url, options);
+    };
+    try {
+      const read = async (headers: Record<string, string>) => {
+        const output = createResponse();
+        await handler({ method: 'GET', query: { overview: '1' }, headers }, output.response);
+        return output.result();
+      };
+      const view = { 'x-storage-student-view': '7' };
+      const result = await read({ ...teacherHeaders(), ...view });
+      assert.equal(result.statusCode, 200);
+      assert.match(JSON.stringify(result.body), /"own"/);
+      assert.doesNotMatch(JSON.stringify(result.body), /"other"/);
+      assert.equal((await read({ ...studentHeaders(8), ...view })).statusCode, 403);
+      assert.equal((await read({ ...teacherHeaders(), 'x-storage-student-view': '0' })).statusCode, 400);
+      assert.deepEqual(calls, ['storage_load_scope']);
+      assert.equal((await read(teacherHeaders())).statusCode, 200);
+      assert.equal(calls.at(-1), 'storage_load_snapshot');
+    } finally {
+      globalThis.fetch = original;
+      if (previous === undefined) delete process.env.STORAGE_PROTOCOL_VERSION;
+      else process.env.STORAGE_PROTOCOL_VERSION = previous;
+    }
+  });
+});
