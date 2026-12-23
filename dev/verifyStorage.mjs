@@ -15,6 +15,7 @@ export const STORAGE_REGRESSION_FILES = [
   'tests/storage/rewardAuditGate.integration.test.ts',
   'tests/storage/recentHistoryReads.integration.test.ts',
   'tests/storage/classwordStudentRead.integration.test.ts',
+  'tests/storage/classShop.integration.test.ts',
 ];
 
 export const storageRegressionCommand = (env = process.env) => ({

@@ -38,6 +38,7 @@ import { commitScopedStorageMutationAndLoad, getStorageReceipt, loadScopedStorag
 import { createStorageProjectionPatch, withRecentHistory } from '../src/server/storageProjection.js';
 import { economyResultScope, economyStorageScope } from '../src/server/economyStorageScope.js';
 import { loadTeacherLoanReport } from '../src/server/teacherLoanHistoryRepository.js';
+import { handleClassShopRequest } from '../src/server/classShopHandler.js';
 import { TeacherLoanHistoryError } from '../src/lib/teacherLoanHistory.js';
 
 interface ApiRequest {
@@ -565,6 +566,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     return;
   }
   if (request.method === 'GET') {
+    if (request.query?.classShop === '1') { await handleClassShopRequest(configuration, session, response); return; }
     if (request.query?.history === 'loans') {
       if (session.role !== 'teacher') { response.status(403).json({ error: 'TEACHER_REQUIRED' }); return; }
       try { response.status(200).json(await loadTeacherLoanReport(configuration)); }
@@ -611,6 +613,9 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     const rawBody: unknown = typeof request.body === 'string' ? JSON.parse(request.body) : request.body;
     if (asRecord(rawBody).protocolVersion !== 2) {
       response.status(426).json({ error: 'STORAGE_PROTOCOL_UPGRADE_REQUIRED' }); return;
+    }
+    if (asRecord(rawBody).classShop !== undefined) {
+      await handleClassShopRequest(configuration, session, response, asRecord(rawBody)); return;
     }
     const parsed = parseBody(rawBody);
     if (!parsed) {

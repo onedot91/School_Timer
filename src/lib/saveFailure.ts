@@ -31,7 +31,7 @@ export const SAVE_FAILURE_OPERATIONS = ['classword_entry', 'classword_quiz', 'ne
   'deposit', 'withdraw', 'save', 'open_deposit', 'close_deposit', 'claim_deposit', 'borrow', 'repay',
   'transfer', 'buy_item', 'draw_character', 'choose_draw_character', 'select_character', 'claim_halloween_character', 'claim_christmas_character',
   'buy_house', 'select_house', 'buy_custom_house_coupon', 'register_custom_house', 'invest', 'withdraw_investment',
-  'settle_investments', 'settle_overdue_loan', 'draw_profile', 'select_profile'] as const;
+  'settle_investments', 'settle_overdue_loan', 'draw_profile', 'select_profile', 'class_shop_sell', 'class_shop_cancel'] as const;
 export type SaveFailureDiagnostics = {
   operation?: typeof SAVE_FAILURE_OPERATIONS[number];
   receiptOutcome?: 'unknown' | 'error' | 'not_attempted';
@@ -58,7 +58,7 @@ export const parseSaveFailureDiagnostics = (value: unknown): SaveFailureDiagnost
   const result: SaveFailureDiagnostics = {};
   for (const field of ['errorCode', 'causeCode'] as const) {
     const code = Reflect.get(value, field);
-    if (typeof code === 'string' && (/^(?:SHARED_|STUDENT_|QUESTION_|LIBRARY_|CLASSWORD_|TODAY_FRIEND_|WEEKLY_MISSIONS?_|DEVICE_|ANNOUNCEMENT_|CLASS_DONATION_|LOCAL_|AUCTION_|INVALID_|CROSS_SITE_|RATE_LIMIT_|STORAGE)[A-Z0-9_]{1,64}$/.test(code)
+    if (typeof code === 'string' && (/^(?:SHARED_|STUDENT_|QUESTION_|LIBRARY_|CLASSWORD_|TODAY_FRIEND_|WEEKLY_MISSIONS?_|DEVICE_|ANNOUNCEMENT_|CLASS_DONATION_|CLASS_SHOP_|LOCAL_|AUCTION_|INVALID_|CROSS_SITE_|RATE_LIMIT_|STORAGE)[A-Z0-9_]{1,64}$/.test(code)
       || code === 'TEACHER_SETTING_CONFLICT' || code === 'RESOURCE_REVISION_CONFLICT')) result[field] = code;
   }
   const operation = Reflect.get(value, 'operation');

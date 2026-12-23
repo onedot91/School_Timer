@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Clock, Store } from 'lucide-react';
+import { Calculator, Clock, Store } from 'lucide-react';
 import { DeviceSessionRequestError, deviceSessionMatchesEntry, type BrowserDeviceSession } from '../lib/deviceSessionClient';
 import { TEST_STUDENT_NUMBER, formatStudentNumberLabel } from '../lib/studentIdentity';
 import StableLabel from '../components/StableLabel';
@@ -9,6 +9,8 @@ interface EntrySelectPageProps {
   readonly requiresRegistration: boolean;
   readonly deviceSession: BrowserDeviceSession | null;
   readonly teacherEntryVisible: boolean;
+  /** 상점을 여는 날에만 전달한다. */
+  readonly onOpenClassShop?: (registrationKey?: string) => Promise<void>;
 }
 
 const ENTRY_NUMBERS = Array.from({ length: 25 }, (_, index) => index);
@@ -30,10 +32,12 @@ export default function EntrySelectPage({
   requiresRegistration,
   deviceSession,
   teacherEntryVisible,
+  onOpenClassShop,
 }: EntrySelectPageProps) {
   const [zeroUnlockClickCount, setZeroUnlockClickCount] = useState(0);
   const [isZeroVisible, setIsZeroVisible] = useState(teacherEntryVisible);
   const [pendingEntryNumber, setPendingEntryNumber] = useState<number | null>(null);
+  const [isClassShopPending, setIsClassShopPending] = useState(false);
   const [registrationKey, setRegistrationKey] = useState('');
   const [registrationError, setRegistrationError] = useState('');
   const [isRegistering, setIsRegistering] = useState(false);
@@ -42,6 +46,7 @@ export default function EntrySelectPage({
   const dialogRef = useRef<HTMLElement>(null);
   const registrationInputRef = useRef<HTMLInputElement>(null);
   const entryTriggerRef = useRef<HTMLButtonElement>(null);
+  const isRegistrationOpen = pendingEntryNumber !== null || isClassShopPending;
   const isTeacherRegistration = pendingEntryNumber === 0;
   const visibleEntryNumbers = isZeroVisible
     ? ENTRY_NUMBERS
@@ -50,12 +55,13 @@ export default function EntrySelectPage({
   const dismissRegistration = useCallback(() => {
     if (isRegistering) return;
     setPendingEntryNumber(null);
+    setIsClassShopPending(false);
     setRegistrationError('');
     requestAnimationFrame(() => entryTriggerRef.current?.focus());
   }, [isRegistering]);
 
   useEffect(() => {
-    if (pendingEntryNumber === null) return;
+    if (!isRegistrationOpen) return;
 
     if (mainRef.current) mainRef.current.inert = true;
     if (revealButtonRef.current) revealButtonRef.current.inert = true;
@@ -97,7 +103,7 @@ export default function EntrySelectPage({
       if (mainRef.current) mainRef.current.inert = false;
       if (revealButtonRef.current) revealButtonRef.current.inert = false;
     };
-  }, [dismissRegistration, pendingEntryNumber]);
+  }, [dismissRegistration, isRegistrationOpen]);
 
   const handleZeroUnlockClick = () => {
     if (isZeroVisible) return;
@@ -138,13 +144,30 @@ export default function EntrySelectPage({
     setRegistrationError('');
   };
 
+  const openClassShop = () => {
+    if (!onOpenClassShop || isRegistering) return;
+    setIsRegistering(true);
+    setRegistrationError('');
+    void onOpenClassShop()
+      .catch((error: unknown) => {
+        if (getErrorCode(error) === 'CLASS_CODE_REQUIRED') {
+          setIsClassShopPending(true);
+          setRegistrationKey('');
+          return;
+        }
+        setRegistrationError(getErrorCode(error) === null ? '계산대를 열지 못했어요. 다시 눌러 주세요.' : describeRegistrationError(error));
+      })
+      .finally(() => setIsRegistering(false));
+  };
+
   const registerNumber = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pendingEntryNumber === null || registrationKey.length === 0 || isRegistering) return;
+    if (!isRegistrationOpen || registrationKey.length === 0 || isRegistering) return;
     setIsRegistering(true);
     setRegistrationError('');
     try {
-      await onSelectNumber(pendingEntryNumber, registrationKey);
+      if (pendingEntryNumber !== null) await onSelectNumber(pendingEntryNumber, registrationKey);
+      else await onOpenClassShop?.(registrationKey);
     } catch (error) {
       setRegistrationError(describeRegistrationError(error));
     } finally {
@@ -167,6 +190,20 @@ export default function EntrySelectPage({
         <section className="entry-select-surface">
           <div className="entry-select-header">
             <h1 className="entry-select-title">번호 선택</h1>
+            {onOpenClassShop ? (
+              <button
+                type="button"
+                className="entry-class-shop-button"
+                disabled={isRegistering}
+                onClick={(event) => {
+                  entryTriggerRef.current = event.currentTarget;
+                  openClassShop();
+                }}
+              >
+                <Calculator size={20} aria-hidden="true" />
+                계산대
+              </button>
+            ) : null}
           </div>
 
           <div className="entry-number-grid" aria-busy={isRegistering}>
@@ -193,12 +230,12 @@ export default function EntrySelectPage({
               );
             })}
           </div>
-          {pendingEntryNumber === null && registrationError ? (
+          {!isRegistrationOpen && registrationError ? (
             <p className="entry-registration-error" role="alert">{registrationError}</p>
           ) : null}
         </section>
       </main>
-      {pendingEntryNumber !== null ? (
+      {isRegistrationOpen ? (
         <div className="entry-registration-backdrop" role="presentation">
           <section
             ref={dialogRef}
@@ -211,7 +248,7 @@ export default function EntrySelectPage({
           >
             <form onSubmit={registerNumber}>
               <h2 id="entry-registration-title" className="entry-registration-title">
-                {formatStudentNumberLabel(pendingEntryNumber)} 기기 등록
+                {pendingEntryNumber === null ? '계산대' : formatStudentNumberLabel(pendingEntryNumber)} 기기 등록
               </h2>
               {isTeacherRegistration ? (
                 <p id="entry-registration-description" className="entry-registration-description">

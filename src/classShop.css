@@ -1,0 +1,142 @@
+.class-shop-page {
+  display: grid;
+  height: 100dvh;
+  padding: 1rem;
+  grid-template-columns: minmax(0, 1fr) minmax(19rem, 24rem);
+  gap: 1rem;
+  color: var(--apple-text-primary);
+  background: var(--apple-canvas-warm);
+}
+
+.class-shop-register,
+.class-shop-receipts {
+  min-height: 0;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+}
+
+.class-shop-register {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: .875rem;
+  overflow-y: auto;
+}
+
+.class-shop-header,
+.class-shop-receipts > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.class-shop-page h1 { margin: 0; font-size: var(--type-title); font-weight: 900; }
+.class-shop-page h2 { margin: 0; font-size: var(--type-heading); font-weight: 900; }
+
+.class-shop-page button {
+  min-height: 2.75rem;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text-primary);
+  background: var(--apple-surface);
+  font-size: var(--type-heading);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.class-shop-page button:active:not(:disabled) { background: color-mix(in srgb, var(--apple-accent) 14%, var(--apple-surface)); }
+.class-shop-page button:disabled { opacity: .5; }
+
+.class-shop-page button[aria-pressed='true'] {
+  border-color: var(--apple-accent);
+  color: #fff;
+  background: var(--apple-accent);
+}
+
+.class-shop-cashiers { display: flex; align-items: center; gap: .5rem; font-weight: 800; }
+.class-shop-cashiers button { min-width: 4rem; }
+
+.class-shop-buyers {
+  display: grid;
+  margin-top: .5rem;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: .5rem;
+}
+
+.class-shop-payment {
+  display: grid;
+  min-height: 0;
+  padding-top: .875rem;
+  border-top: 1px solid var(--apple-separator);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+.class-shop-amount { display: flex; min-width: 0; flex-direction: column; gap: .5rem; }
+.class-shop-amount output { font-size: var(--type-title); font-weight: 800; }
+.class-shop-amount output strong { margin-right: .35rem; font-size: 3rem; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.class-shop-notice { min-height: 1.5em; margin: auto 0 0; font-size: var(--type-heading); font-weight: 800; line-height: 1.4; word-break: keep-all; }
+.class-shop-notice[data-tone='done'] { color: var(--apple-accent-pressed); }
+.class-shop-notice[data-tone='error'] { color: #b42318; }
+
+.class-shop-page .class-shop-submit {
+  min-height: 3.75rem;
+  border-color: transparent;
+  color: #fff;
+  background: var(--apple-accent);
+  font-size: var(--type-title);
+  font-weight: 900;
+}
+
+.class-shop-page .class-shop-submit:active:not(:disabled) { background: var(--apple-accent-pressed); }
+
+.class-shop-keypad {
+  display: grid;
+  min-height: 12.5rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(2.75rem, 1fr);
+  gap: .5rem;
+}
+
+.class-shop-page .class-shop-keypad button { background: var(--apple-surface-muted); font-size: var(--type-title); }
+.class-shop-page .class-shop-keypad button:nth-child(10) { font-size: var(--type-body); }
+.class-shop-keypad svg { width: 1.5rem; margin-inline: auto; }
+
+.class-shop-receipts { display: flex; flex-direction: column; gap: .75rem; }
+.class-shop-receipts > header { min-height: 2.75rem; }
+.class-shop-receipts > header p { margin: 0; font-size: var(--type-body); font-weight: 700; }
+.class-shop-receipts > header strong { font-weight: 900; color: var(--apple-accent-pressed); }
+.class-shop-empty { margin: auto; color: var(--apple-text-secondary); font-weight: 700; }
+.class-shop-load-error { display: grid; margin: 0; gap: .5rem; color: #b42318; font-weight: 700; }
+
+.class-shop-receipts ol { min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+
+.class-shop-receipts li {
+  display: flex;
+  min-height: 3.75rem;
+  padding: .5rem .25rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  border-top: 1px dashed var(--apple-separator-strong);
+}
+
+.class-shop-receipts li div { display: grid; min-width: 0; }
+.class-shop-receipts li strong { font-size: var(--type-heading); font-weight: 900; font-variant-numeric: tabular-nums; }
+.class-shop-receipts li span { color: var(--apple-text-secondary); font-size: var(--type-body-sm); font-weight: 700; }
+.class-shop-receipts li button { min-width: 4rem; font-size: var(--type-body); }
+.class-shop-receipts li em { color: var(--apple-text-secondary); font-style: normal; font-weight: 800; }
+.class-shop-receipts li[data-canceled] strong { color: var(--apple-text-secondary); text-decoration: line-through; }
+
+.class-shop-cancel-dialog h2 { font-size: var(--type-title); word-break: keep-all; text-wrap: balance; }
+
+@media (max-width: 60rem) {
+  .class-shop-page { height: auto; min-height: 100dvh; grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 40rem) {
+  .class-shop-buyers { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .class-shop-payment { grid-template-columns: minmax(0, 1fr); }
+}

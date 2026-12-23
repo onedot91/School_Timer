@@ -50,3 +50,13 @@ test('교사 기기 세션은 학생 번호 선택에도 재사용한다', () =>
   assert.match(rootApp, /deviceSessionMatchesEntry\(session, storedNumber\)/);
   assert.match(entrySelect, /deviceSessionMatchesEntry\(deviceSession, studentNumber\)/);
 });
+
+test('계산대 버튼은 상점을 여는 날에만 보이고 번호 선택 단축키로만 나온다', () => {
+  const props = { onSelectNumber: async () => undefined, requiresRegistration: false, deviceSession: null, teacherEntryVisible: false };
+  assert.doesNotMatch(renderToStaticMarkup(createElement(EntrySelectPage, props)), /계산대/);
+  assert.match(renderToStaticMarkup(createElement(EntrySelectPage, { ...props, onOpenClassShop: async () => undefined })), /계산대<\/button>/);
+  const rootApp = readFileSync(new URL('../RootApp.tsx', import.meta.url), 'utf8');
+  assert.match(rootApp, /onOpenClassShop=\{isClassShopOpen\(getServerSyncedNow\(\)\) \? openClassShop : undefined\}/);
+  assert.match(rootApp, /activePage = <ClassShopPage \/>;/);
+  assert.match(rootApp, /lazy\(\(\) => import\('\.\/pages\/ClassShopPage'\)\)/);
+});

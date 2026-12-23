@@ -14,7 +14,8 @@ import {
   type BrowserDeviceSession,
 } from './lib/deviceSessionClient';
 import { appDataMode, canReadSharedBackend } from './lib/dataMode';
-import { startServerClockSync } from './lib/serverClock';
+import { getServerSyncedNow, startServerClockSync } from './lib/serverClock';
+import { CLASS_SHOP_CASHIERS, isClassShopCashier, isClassShopOpen } from './lib/classShopConfig';
 import { detectEntryResetPlatform, isEntryResetShortcut } from './lib/entryResetShortcut';
 import { isSupabaseSettingsEnabled } from './lib/supabaseConfig';
 import { captureStorageResponseContext } from './lib/storageResponseOrder';
@@ -27,6 +28,7 @@ import EntrySelectPage from './pages/EntrySelectPage';
 
 const AuctionPage = lazy(() => import('./pages/AuctionPage'));
 const TimerPage = lazy(() => import('./pages/TimerPage'));
+const ClassShopPage = lazy(() => import('./pages/ClassShopPage'));
 
 const STUDENT_HOME_SCENE_SRC = '/student-home-mail.webp';
 
@@ -78,6 +80,7 @@ const preloadEntryPage = (entryNumber: number | null) => {
 
 const SELECTED_ENTRY_NUMBER_STORAGE_KEY = 'school-timer-entry-number-v1';
 const TEACHER_ENTRY_VISIBLE_STORAGE_KEY = 'school-timer-teacher-entry-visible-v1';
+const CLASS_SHOP_STORAGE_KEY = 'school-timer-class-shop-open-v1';
 const STUDENT_HOME_HASH = '#student-overview';
 
 const PageLoadFallback = () => <AppLoadingScreen />;
@@ -138,6 +141,30 @@ const clearStoredEntryNumber = () => {
   }
 };
 
+const canUseClassShop = (session: BrowserDeviceSession | null) => (
+  session?.role === 'teacher' || (session?.role === 'student' && isClassShopCashier(session.studentNumber))
+);
+
+const getStoredClassShop = () => {
+  if (typeof window === 'undefined' || !isClassShopOpen(getServerSyncedNow())) return false;
+  try {
+    return window.localStorage.getItem(CLASS_SHOP_STORAGE_KEY) === 'true';
+  } catch (error) {
+    if (error instanceof Error) return false;
+    throw error;
+  }
+};
+
+const storeClassShop = (isOpen: boolean) => {
+  try {
+    if (isOpen) window.localStorage.setItem(CLASS_SHOP_STORAGE_KEY, 'true');
+    else window.localStorage.removeItem(CLASS_SHOP_STORAGE_KEY);
+  } catch (error) {
+    if (error instanceof Error) return;
+    throw error;
+  }
+};
+
 const getStoredTeacherEntryVisible = () => {
   if (typeof window === 'undefined') return false;
   try {
@@ -162,6 +189,7 @@ export default function RootApp() {
   const [entryStartedAt, setEntryStartedAt] = useState(() => Date.now());
   const [sessionAttempt, setSessionAttempt] = useState(0);
   const [selectedEntryNumber, setSelectedEntryNumber] = useState<number | null>(() => getStoredEntryNumber());
+  const [isClassShopActive, setIsClassShopActive] = useState(() => getStoredEntryNumber() === null && getStoredClassShop());
   const [deviceSession, setDeviceSession] = useState<BrowserDeviceSession | null>(null);
   const [isDeviceSessionReady, setIsDeviceSessionReady] = useState(!requiresDeviceRegistration);
   const [teacherEntryVisible, setTeacherEntryVisible] = useState(() => getStoredTeacherEntryVisible());
@@ -214,6 +242,17 @@ export default function RootApp() {
     setSelectedEntryNumber(studentNumber);
   };
 
+  const openClassShop = async (registrationKey?: string) => {
+    if (requiresDeviceRegistration && !canUseClassShop(deviceSession)) {
+      const nextSession = await registerDeviceSession(CLASS_SHOP_CASHIERS[0], registrationKey);
+      if (!nextSession) throw new Error('DEVICE_REGISTRATION_FAILED');
+      setDeviceSession(nextSession);
+    }
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    storeClassShop(true);
+    setIsClassShopActive(true);
+  };
+
   const changeEntryNumber = async () => {
     if (selectedEntryNumber !== null && !canReloadWithDrafts(selectedEntryNumber)) return;
     if (requiresDeviceRegistration && deviceSession?.role === 'student') {
@@ -222,6 +261,8 @@ export default function RootApp() {
     }
     clearStoredEntryNumber();
     setSelectedEntryNumber(null);
+    storeClassShop(false);
+    setIsClassShopActive(false);
   };
 
   useEffect(() => {
@@ -240,6 +281,10 @@ export default function RootApp() {
         if (!canUseStoredNumber) {
           clearStoredEntryNumber();
           setSelectedEntryNumber(null);
+        }
+        if (!canUseClassShop(session)) {
+          storeClassShop(false);
+          setIsClassShopActive(false);
         }
       })
       .catch(() => {
@@ -328,13 +373,16 @@ export default function RootApp() {
 
   let activePage;
 
-  if (selectedEntryNumber === null) {
+  if (selectedEntryNumber === null && isClassShopActive) {
+    activePage = <ClassShopPage />;
+  } else if (selectedEntryNumber === null) {
     activePage = (
       <EntrySelectPage
         onSelectNumber={selectEntryNumber}
         requiresRegistration={requiresDeviceRegistration}
         deviceSession={deviceSession}
         teacherEntryVisible={teacherEntryVisible || deviceSession?.role === 'teacher'}
+        onOpenClassShop={isClassShopOpen(getServerSyncedNow()) ? openClassShop : undefined}
       />
     );
   } else if (selectedEntryNumber === 0) {

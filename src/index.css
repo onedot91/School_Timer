@@ -14677,6 +14677,10 @@ a[href]:active {
 }
 
 .entry-select-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   padding: 0.125rem 0.125rem clamp(1rem, 2.2vw, 1.5rem);
   border-bottom: 1px solid var(--apple-separator);
   margin-bottom: clamp(1rem, 2.2vw, 1.5rem);
@@ -14694,6 +14698,23 @@ a[href]:active {
 .entry-select-title {
   font-size: clamp(1.75rem, 4vw, 2.5rem);
   line-height: 1.08;
+}
+
+.entry-class-shop-button {
+  display: inline-flex;
+  min-height: 2.75rem;
+  padding: 0.5rem 1.125rem;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--apple-radius-pill);
+  color: #fff;
+  background: var(--apple-accent);
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.entry-class-shop-button:hover {
+  background: var(--apple-accent-pressed);
 }
 
 .entry-number-grid {
