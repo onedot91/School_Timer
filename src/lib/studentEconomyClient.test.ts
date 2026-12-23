@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 
 import { canonicalStorageJson } from './storageV2Codec.js';
 import { loadStudentEconomyReceipt, mergeStudentEconomyLife, StudentEconomyRequestError, updateStudentEconomy } from './studentEconomyClient.js';
@@ -76,7 +76,48 @@ test('거래 응답이 끊겨도 전송을 반복하지 않고 같은 요청의 
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test('조회로 저장을 확정하지 못하면 수동 재시도 필요 상태를 유지한다', async () => {
+/** 확인 대기 시간을 실제로 기다리지 않고 기록만 한다. */
+const skipConfirmationDelays = (context: TestContext) => {
+  const originalSetTimeout = globalThis.setTimeout;
+  const delays: number[] = [];
+  context.mock.method(globalThis, 'setTimeout', (callback: () => void, delay = 0) => {
+    if (delay >= 45_000) return originalSetTimeout(callback, delay);
+    delays.push(delay);
+    return originalSetTimeout(callback, 0);
+  });
+  return delays;
+};
+
+test('서버가 시간 초과로 답한 뒤 몇 초 늦게 저장된 뽑기도 실패가 아니라 성공으로 확인한다', async context => {
+  const delays = skipConfirmationDelays(context);
+  const action = { type: 'draw_character' as const };
+  let posts = 0;
+  context.mock.method(globalThis, 'fetch', async (input: unknown, init?: RequestInit) => {
+    if (init?.method === 'POST') { posts += 1; return Response.json({ error: 'STORAGE_DATABASE_TIMEOUT' }, { status: 502 }); }
+    // DB 문장 제한이 8초이므로, 실패 응답 뒤에도 그만큼 늦게 저장이 끝날 수 있다.
+    if (delays.reduce((sum, delay) => sum + delay, 0) < 8000) return Response.json({ status: 'unknown' });
+    return Response.json(String(input).includes('receiptOnly=1') ? await committedReceipt(action)
+      : { status: 'committed', result: await successfulResponse().json() });
+  });
+  const result = await updateStudentEconomy({ studentNumber: 1, action, requestId: 'late-commit-draw' });
+  assert.equal(result.applied, true);
+  assert.equal(result.balance, 115);
+  assert.equal(posts, 1, '늦은 저장을 기다리는 동안 뽑기를 다시 보내지 않는다');
+});
+
+test('영수증 조회 자체가 실패하면 늦은 저장 대기 시간까지 조회를 늘리지 않는다', async context => {
+  skipConfirmationDelays(context);
+  let receipts = 0;
+  context.mock.method(globalThis, 'fetch', async (_input: unknown, init?: RequestInit) => {
+    if (init?.method !== 'POST') receipts += 1;
+    throw new TypeError('Load failed');
+  });
+  await assert.rejects(updateStudentEconomy({ studentNumber: 1, action: { type: 'deposit', amount: 30 }, requestId: 'receipt-network-failure' }), /CONFIRMATION_REQUIRED/);
+  assert.equal(receipts, 3);
+});
+
+test('조회로 저장을 확정하지 못하면 수동 재시도 필요 상태를 유지한다', async context => {
+  skipConfirmationDelays(context);
   const originalFetch = globalThis.fetch;
   let writes = 0;
   globalThis.fetch = async (_input, init) => {
@@ -91,7 +132,7 @@ test('조회로 저장을 확정하지 못하면 수동 재시도 필요 상태�
         const diagnostics = collectSaveFailureDiagnostics(error);
         assert.equal(diagnostics?.errorName, 'TimeoutError');
         assert.equal(diagnostics?.stage, 'receipt');
-        assert.equal(diagnostics?.retryCount, 3);
+        assert.equal(diagnostics?.retryCount, 7);
         assert.equal(diagnostics?.httpStatus, undefined);
         return true;
       });

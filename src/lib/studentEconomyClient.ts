@@ -104,6 +104,11 @@ export const loadStudentEconomyReceipt = async (
   }
 };
 
+const RECEIPT_ERROR_ATTEMPTS = 3;
+// The API can answer 502 while Postgres keeps running the same statement (statement_timeout 8s), so an
+// `unknown` receipt can still turn into a commit. Keep reading past that limit before calling it unconfirmed.
+const LATE_COMMIT_CONFIRMATION_DELAYS_MS: readonly number[] = [250, 500, 1000, 2000, 3000, 3000];
+
 const getErrorCode = (value: unknown) => {
   if (!value || typeof value !== 'object') return '';
   const error = Reflect.get(value, 'error');
@@ -233,9 +238,10 @@ export const retryStudentEconomyRequest = async ({
       if (!uncertain) throw error;
       let receiptAttempts = 0;
       let receiptError: Error | undefined;
-      for (let confirmationAttempt = 0; confirmationAttempt < 3; confirmationAttempt += 1) {
+      for (let confirmationAttempt = 0; confirmationAttempt <= LATE_COMMIT_CONFIRMATION_DELAYS_MS.length; confirmationAttempt += 1) {
         if (typeof navigator !== 'undefined' && navigator.onLine === false) break;
-        if (confirmationAttempt) await new Promise(resolve => setTimeout(resolve, 250 * 2 ** (confirmationAttempt - 1) + Math.random() * 250));
+        if (receiptError && confirmationAttempt >= RECEIPT_ERROR_ATTEMPTS) break;
+        if (confirmationAttempt) await new Promise(resolve => setTimeout(resolve, LATE_COMMIT_CONFIRMATION_DELAYS_MS[confirmationAttempt - 1] + Math.random() * 250));
         if (!isStorageResponseContextCurrent(context)) return { error: new StorageResponseActorChangedError() };
         if (typeof navigator !== 'undefined' && navigator.onLine === false) break;
         try {

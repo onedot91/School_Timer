@@ -184,12 +184,12 @@ export default function StudentCharacterGacha({
       if (saved) setIsDrawSaved(true);
       else {
         resetMachine();
-        setErrorMessage('뽑기를 완료하지 못했어요. 잔액을 확인한 뒤 다시 시도해 주세요.');
+        setErrorMessage('뽑기 결과를 확인하지 못했어요. 새 스킨이 왔는지 먼저 봐 주세요.');
       }
     } catch {
       if (run !== runRef.current) return;
       resetMachine();
-      setErrorMessage('뽑기를 완료하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      setErrorMessage('뽑기 결과를 확인하지 못했어요. 새 스킨이 왔는지 먼저 봐 주세요.');
     }
   };
 

@@ -55,7 +55,9 @@ test('확실히 거절된 저장은 입력을 보존하고 수정한 내용의 �
   } finally { globalThis.fetch = previousFetch; }
 });
 
-test('거래 입력을 바꿔도 미확인 거래를 새 ID로 재결제하지 않고 직접 확인할 수 있다', async () => {
+test('거래 입력을 바꿔도 미확인 거래를 새 ID로 재결제하지 않고 직접 확인할 수 있다', async context => {
+  const originalSetTimeout = globalThis.setTimeout;
+  context.mock.method(globalThis, 'setTimeout', (callback: () => void, delay = 0) => originalSetTimeout(callback, delay >= 45_000 ? delay : 0));
   const previousFetch = globalThis.fetch, bodies: Record<string, unknown>[] = [];
   let succeeding = false;
   globalThis.fetch = async (_url, init) => {

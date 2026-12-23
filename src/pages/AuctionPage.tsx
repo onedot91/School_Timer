@@ -2417,7 +2417,9 @@ export default function AuctionPage({ studentNumber, entryStartedAt }: AuctionPa
       }
       const userMessage = storageMessage ?? (message === 'SAVE_DRAFT_PENDING'
         ? '이전 고마 처리의 저장 결과를 먼저 확인해 주세요.'
-        : rejectionMessage ?? '처리하지 못했습니다. 다시 시도해 주세요.');
+        : message === 'STUDENT_ECONOMY_CONFIRMATION_REQUIRED'
+          ? '아직 결과를 확인하지 못했어요. 다시 누르지 말고 잠시 기다려 주세요.'
+          : rejectionMessage ?? '처리하지 못했습니다. 다시 시도해 주세요.');
       showStatusMessage(userMessage);
       return false;
     } finally {

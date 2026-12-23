@@ -56,6 +56,6 @@ test('학생 성공 결과는 토스트로, 미확인 결과는 기존 알림창
   assert.match(source, /showStatusMessage\(`\$\{formatCurrency\(amount\)\} 입찰 결과가 미확인 상태입니다/);
   assert.match(source, /showStatusMessage\('처리 결과를 확인하지 못했습니다\./);
   assert.match(source, /if \(rejectionMessage && shouldToastStudentEconomyResult\(action\.type\)\) \{\n        showWarningToast\(rejectionMessage\);/);
-  assert.match(source, /'이전 고마 처리의 저장 결과를 먼저 확인해 주세요\.'\n        : rejectionMessage \?\? '처리하지 못했습니다\. 다시 시도해 주세요\.'/);
+  assert.match(source, /'이전 고마 처리의 저장 결과를 먼저 확인해 주세요\.'\n        : message === 'STUDENT_ECONOMY_CONFIRMATION_REQUIRED'\n          \? '아직 결과를 확인하지 못했어요\. 다시 누르지 말고 잠시 기다려 주세요\.'\n          : rejectionMessage \?\? '처리하지 못했습니다\. 다시 시도해 주세요\.'/);
   assert.match(source, /if \(isStudentProfileRejection\(reason\)\) showWarningToast\(message\);\n          else showStatusMessage\(message\);/);
 });
