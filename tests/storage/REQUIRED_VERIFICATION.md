@@ -19,7 +19,7 @@
 2. Vercel의 자동 시스템 환경변수 노출이 켜져 있어야 한다.
    빌드에는 `VERCEL_GIT_PROVIDER`, `VERCEL_GIT_REPO_OWNER`, `VERCEL_GIT_REPO_SLUG`,
    `VERCEL_GIT_COMMIT_SHA`, `VERCEL_GIT_COMMIT_REF`가 필요하다.
-3. 이후 기존 방식으로 직접 운영 배포한다. Codex는 커밋·푸시·운영 배포를 실행하지 않는다.
+3. 사용자가 운영 배포를 요청하면 Codex는 해당 변경을 추가 확인 없이 커밋하고 일반 푸시한다. 필수 검증 통과와 Vercel 운영 배포 상태, 응답 지역을 확인한다.
 
 현재 저장소는 public이다. GitHub 공개 Actions 조회에 비밀키는 필요하지 않다.
 공개 API의 요청 한도를 줄이거나 저장소를 private으로 변경한다면,

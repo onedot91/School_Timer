@@ -13,7 +13,8 @@ Development defaults to isolated mock data. Read-only shared data and production
 ## DEPLOYMENT OWNERSHIP
 
 - 현재 운영 플랫폼은 **Vercel**이며 데이터베이스는 **Supabase**이다. 저장소에 남아 있는 Netlify 어댑터·설정·문서는 현재 운영 플랫폼의 근거로 사용하지 않는다. 운영 장애 조사와 환경변수·배포 상태 확인은 Vercel 기준으로 진행한다.
-- 운영 배포는 사용자가 요청한 경우에 수행하고, 배포 후 Vercel 배포 상태와 응답 지역을 확인한다.
+- 이 프로젝트에서는 공통 지침의 Git 커밋·푸시 사전 확인 규칙보다 이 항목을 우선한다. 사용자가 운영 배포를 요청하면 해당 변경의 커밋과 일반 푸시까지 승인한 것으로 보고 추가 확인 없이 진행한다.
+- 요청 범위의 변경만 반영하고 필수 검증을 유지한다. 배포 후 Vercel 배포 상태와 응답 지역을 확인한다. 강제 푸시와 PR 생성은 배포 요청에 포함되지 않는다.
 
 ## STRUCTURE
 
