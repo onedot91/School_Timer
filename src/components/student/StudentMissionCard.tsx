@@ -1,4 +1,5 @@
 import { formatMissionReward } from '../../lib/currency';
+import { getDisplayImageSrc } from '../../lib/displayImage';
 
 export type StudentMissionStatus = 'incomplete' | 'inProgress' | 'loading' | 'completed' | 'exhausted' | 'unavailable' | 'error';
 
@@ -128,7 +129,7 @@ export default function StudentMissionCard({
         {illustrationSrc ? (
           <img
             className="student-mission-illustration"
-            src={illustrationSrc}
+            src={getDisplayImageSrc(illustrationSrc)}
             alt=""
             width="724"
             height="543"

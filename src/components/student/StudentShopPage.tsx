@@ -29,6 +29,7 @@ import {
   type StudentProfilePurchaseOutcome,
 } from '../../lib/studentProfilePurchase';
 import { STUDENT_CUSTOM_HOUSE_RELEASED } from '../../lib/studentFeatureRelease';
+import { getDisplayImageSrc } from '../../lib/displayImage';
 import { CLASS_PREP_BLOCKED_MESSAGE } from '../../lib/classPrepGuard';
 import { useIsClassPrepBlocking } from '../../lib/classPrepGuardContext';
 
@@ -268,7 +269,7 @@ export default function StudentShopPage({
                 </div>
                 {!STUDENT_CUSTOM_HOUSE_RELEASED ? (
                   <div className="student-custom-house-preview" role="status">
-                    <img src="/student-house-carpenter-elephant.png" alt="" width={1254} height={1254} decoding="async" />
+                    <img src={getDisplayImageSrc('/student-house-carpenter-elephant.png')} alt="" width={1254} height={1254} decoding="async" />
                     <p className="student-custom-house-speech">
                       <span>뚝딱뚝딱…</span>
                       <strong>멋진 집 짓는 중!</strong>
@@ -279,18 +280,18 @@ export default function StudentShopPage({
               {orderStudentHouseShopCatalog(getKoreanDateKey(), state.ownedHouseIds).map((house) => {
                 const owned = state.ownedHouseIds.includes(house.id);
                 const active = state.activeHouseId === house.id;
-                return <article key={house.id}><img src={house.imageSrc} alt="" /><h3>{house.name}</h3><button type="button" data-owned={owned} aria-label={`${house.name}, ${active ? '사용 중' : owned ? '사용하기' : `${house.price} 고마로 구매`}`} disabled={isSaving || active} onClick={() => owned ? void onAction({ type: 'select_house', houseId: house.id }) : setPendingPurchase({ kind: 'economy', action: { type: 'buy_house', houseId: house.id }, name: house.name, price: house.price })}>{active ? '사용 중' : owned ? '사용하기' : `${house.price} 고마`}</button></article>;
+                return <article key={house.id}><img src={getDisplayImageSrc(house.imageSrc)} alt="" loading="lazy" /><h3>{house.name}</h3><button type="button" data-owned={owned} aria-label={`${house.name}, ${active ? '사용 중' : owned ? '사용하기' : `${house.price} 고마로 구매`}`} disabled={isSaving || active} onClick={() => owned ? void onAction({ type: 'select_house', houseId: house.id }) : setPendingPurchase({ kind: 'economy', action: { type: 'buy_house', houseId: house.id }, name: house.name, price: house.price })}>{active ? '사용 중' : owned ? '사용하기' : `${house.price} 고마`}</button></article>;
               })}
             </div>
           </div>
         ) : (
           <div id="student-shop-panel-houses" className="student-house-locked" role="tabpanel" aria-labelledby="student-shop-tab-houses">
             <div className="student-house-repair-guide">
-              <img src="/student-house-carpenter-elephant.png" alt="" width={1254} height={1254} decoding="async" />
+              <img src={getDisplayImageSrc('/student-house-carpenter-elephant.png')} alt="" width={1254} height={1254} decoding="async" />
             </div>
             {repairItem ? (
               <article>
-                <img src={repairItem.imageSrc} alt="" />
+                <img src={getDisplayImageSrc(repairItem.imageSrc)} alt="" />
                 <div><strong>{repairItem.name}</strong><span>집 상점을 열 수 있어요</span></div>
                 <button type="button" aria-label={`${repairItem.name}, ${repairItem.price} 고마로 구매`} disabled={isSaving} onClick={() => setPendingPurchase({ kind: 'economy', action: { type: 'buy_item', itemId: repairItem.id }, name: repairItem.name, price: repairItem.price })}>{repairItem.price} 고마</button>
               </article>

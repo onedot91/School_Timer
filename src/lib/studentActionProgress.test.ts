@@ -53,7 +53,7 @@ test('동작 줄이기에서는 고마와 배경의 움직임을 모두 멈춘�
   assert.ok(reducedMotionStart >= 0);
   assert.match(reducedMotionRule, /\.goma-loading \*/);
   assert.match(reducedMotionRule, /animation: none/);
-  assert.match(reducedMotionRule, /\.goma-spark, \.goma-wind \{ opacity: 0/);
+  assert.match(reducedMotionRule, /\.goma-spark \{ opacity: 0/);
 });
 
 test('학생 화면은 주요 비동기 저장 상태를 연결하고 랜덤 프로필 가챠에서만 중복 로딩 모달을 숨긴다', async () => {

@@ -11,6 +11,7 @@ import {
   type StudentEconomyState,
 } from '../../lib/studentEconomy';
 import { getDailyGachaCapsules } from '../../lib/studentGachaCapsules';
+import { getDisplayImageSrc } from '../../lib/displayImage';
 import {
   getCommittedStudentGachaPrizes,
   getStudentClawDropMotion,
@@ -238,7 +239,7 @@ export default function StudentCharacterGacha({
                 <div className="student-claw-motor" />
                 <b className="student-claw-jaw-left" /><em className="student-claw-jaw-right" />
                 <span ref={caughtCapsuleRef} className="student-claw-caught" style={{ visibility: stage === 'reveal' ? 'hidden' : undefined }}>
-                  <img src={selectedCapsule} alt="" draggable={false} />
+                  <img src={getDisplayImageSrc(selectedCapsule)} alt="" draggable={false} />
                 </span>
               </div>
             </div>
@@ -247,7 +248,7 @@ export default function StudentCharacterGacha({
                 <div key={src} ref={index === clawPosition ? selectedCapsuleRef : undefined}
                   className={'student-claw-capsule-slot' + (index === clawPosition ? ' is-target' : '')} style={{ left: CLAW_POSITIONS[index] + '%' }}>
                   {index === clawPosition ? <span className="student-claw-target-light" /> : null}
-                  <motion.img src={src} alt="" draggable={false} initial={false} style={{ rotate: CAPSULE_ANGLES[index], scale: CAPSULE_SCALES[index] }} />
+                  <motion.img src={getDisplayImageSrc(src)} alt="" draggable={false} initial={false} style={{ rotate: CAPSULE_ANGLES[index], scale: CAPSULE_SCALES[index] }} />
                 </div>
               ))}
             </div>

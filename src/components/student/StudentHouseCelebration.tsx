@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, Hammer, House, KeyRound, PaintRoller, Sparkles, X } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { STUDENT_HOUSE_DESIGNS, type StudentEconomyAction } from '../../lib/studentEconomy';
+import { getDisplayImageSrc } from '../../lib/displayImage';
 import { useModalFocus } from '../../lib/useModalFocus';
 
 export type StudentHouseCelebrationResult = {
@@ -46,18 +47,19 @@ export default function StudentHouseCelebration({ result, onClose, returnFocusRe
   const [loaded, setLoaded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const repair = result.kind === 'repair';
+  const imageSrc = getDisplayImageSrc(result.imageSrc);
   useModalFocus({ dialogRef, isOpen: true, onDismiss: onClose, initialFocusRef: closeRef, returnFocusRef });
 
   useEffect(() => {
     let active = true;
-    const sources = repair ? [result.imageSrc, '/student-house-before.webp'] : [result.imageSrc];
+    const sources = repair ? [imageSrc, '/student-house-before.webp'] : [imageSrc];
     void Promise.all(sources.map(src => {
       const image = new Image();
       image.src = src;
-      return image.decode().catch(() => { if (active && src === result.imageSrc) setImageFailed(true); });
+      return image.decode().catch(() => { if (active && src === imageSrc) setImageFailed(true); });
     })).then(() => { if (active) setLoaded(true); });
     return () => { active = false; };
-  }, [repair, result.imageSrc]);
+  }, [repair, imageSrc]);
 
   return createPortal(
     <div className="student-house-celebration-backdrop" onClick={onClose}>
@@ -79,7 +81,7 @@ export default function StudentHouseCelebration({ result, onClose, returnFocusRe
           <div className="student-house-celebration-art">
             {imageFailed ? <House className="student-house-celebration-fallback" /> : <>
               {repair && <img className="student-house-celebration-before" src="/student-house-before.webp" alt="" />}
-              <img className="student-house-celebration-house" src={result.imageSrc} alt="" />
+              <img className="student-house-celebration-house" src={imageSrc} alt="" />
             </>}
           </div>
           {repair ? <>

@@ -94,3 +94,22 @@ test('실제 빌드의 HTML, 지연 import, 공유 import, CSS preload 경로에
     }
   }
 });
+
+test('앞선 문구에 다른 따옴표나 역슬래시가 있어도 모든 화면 파일 주소에 배포 ID를 붙인다', async () => {
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'school-quotes-')));
+  await writeFile(path.join(root, 'index.html'), '<script type="module" src="/main.js"></script>');
+  await writeFile(path.join(root, 'main.js'), String.raw`window.labels = ["it's", "a\\b", 'say "hi"'];
+    window.openPage = () => import("./page.js"); window.openOther = () => import("./other.js");`);
+  await writeFile(path.join(root, 'page.js'), 'export const page = "it\'s"; export const next = () => import("./other.js");');
+  await writeFile(path.join(root, 'other.js'), 'export const other = "other";');
+  const result = await build({ root, configFile: false, logLevel: 'silent', plugins: [deploymentAssets('dpl_Quotes')], build: { write: false, minify: true } });
+  assert.ok(!Array.isArray(result) && 'output' in result);
+  const names = result.output.map((output) => path.posix.basename(output.fileName)).filter((name) => name.endsWith('.js'));
+  assert.equal(names.length, 3);
+  const references = result.output.flatMap((output) => {
+    const text = output.type === 'chunk' ? output.code : String(output.source);
+    return names.flatMap((name) => text.split(name).slice(1).map((after) => `${name}${after.slice(0, 15)}`));
+  });
+  assert.ok(references.length >= 4);
+  assert.deepEqual(references.filter((reference) => !reference.endsWith('.js?dpl=dpl_Quotes')), []);
+});

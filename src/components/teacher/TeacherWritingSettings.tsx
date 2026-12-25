@@ -7,6 +7,7 @@ import {
   type DailyWritingAssignment,
 } from '../../lib/dailyWriting';
 import { pickDailyWritingPrompt } from '../../lib/dailyWritingPrompts';
+import { getDisplayImageSrc } from '../../lib/displayImage';
 import TeacherWritingCalendar from './TeacherWritingCalendar';
 import StableLabel from '../StableLabel';
 import SettingsPanelFrame, { SettingsStatusChip } from './SettingsPanelFrame';
@@ -72,7 +73,7 @@ export default function TeacherWritingSettings({
       className="teacher-writing-settings"
       status={(
         <>
-          <img className="teacher-writing-guide" src={DAILY_WRITING_COOK_IMAGE_SOURCE} alt="밥과 주걱을 든 밥집 아주머니 가히" />
+          <img className="teacher-writing-guide" src={getDisplayImageSrc(DAILY_WRITING_COOK_IMAGE_SOURCE)} alt="밥과 주걱을 든 밥집 아주머니 가히" />
           <h3>글밥짓기</h3>
           <SettingsStatusChip tone={completedStudentNumbers.size > 0 ? 'accent' : 'neutral'}>지급 {completedStudentNumbers.size} / 23</SettingsStatusChip>
         </>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { browserDraftStorage } from '../../lib/featureInputDraft';
 import type { ClasswordQuizStudentState } from '../../lib/classwordQuiz';
+import { getDisplayImageSrc } from '../../lib/displayImage';
 import { loadSavedClasswordQuizAnswer, readyClasswordQuizInput, saveClasswordQuizInput, settleClasswordQuizInput } from '../../lib/classwordQuizAnswerStore';
 
 type ClasswordQuizProps = {
@@ -71,7 +72,7 @@ export default function ClasswordQuiz({
       {state ? (
         <div className="classword-quiz-body">
           <span className="classword-quiz-heading-art">
-            <img src="/classword/bonus-question.png" alt="" aria-hidden="true" width="1448" height="1086" />
+            <img src={getDisplayImageSrc('/classword/bonus-question.png')} alt="" aria-hidden="true" width="1448" height="1086" />
             {readOnly ? null : <strong className="classword-quiz-reward-copy">1~10고마 즉시 지급</strong>}
           </span>
           <div className="classword-quiz-copy">

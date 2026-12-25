@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { formatClassPrepSecondsLabel, getClassPrepWrapUpRatio, type ClassPrepState } from '../../lib/classPrep';
+import { getDisplayImageSrc } from '../../lib/displayImage';
 import { useClassPrepState, type ClassPrepSource } from '../../lib/useClassPrepState';
 import { useModalFocus } from '../../lib/useModalFocus';
 
@@ -34,7 +35,7 @@ export default function StudentClassPrep({ source, onStageChange }: StudentClass
         aria-labelledby="student-class-prep-lock-title"
         aria-describedby="student-class-prep-lock-class"
       >
-        <img className="student-class-prep-lock-character" src="/character.png?v=20260301" alt="" />
+        <img className="student-class-prep-lock-character" src={getDisplayImageSrc('/character.png?v=20260301')} alt="" />
         <h2 id="student-class-prep-lock-title" className="student-class-prep-lock-title">크롬북 닫기</h2>
         <p id="student-class-prep-lock-class" className="student-class-prep-lock-class">{state.target.label}</p>
       </div>
@@ -69,7 +70,7 @@ export default function StudentClassPrep({ source, onStageChange }: StudentClass
             style={{ strokeDashoffset: 1 - ratio }}
           />
         </svg>
-        <img className="student-class-prep-ring-character" src="/character.png?v=20260301" alt="" />
+        <img className="student-class-prep-ring-character" src={getDisplayImageSrc('/character.png?v=20260301')} alt="" />
       </div>
       <p className="student-class-prep-wrap-up-label" role="status">
         {isWrapUp ? '크롬북을 닫아주세요.' : '하던 것 마무리하세요'}

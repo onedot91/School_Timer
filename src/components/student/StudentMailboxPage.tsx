@@ -3,6 +3,8 @@ import { formatStudentNumberLabel } from '../../lib/studentIdentity';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, ChevronDown, Inbox, Mail, MailOpen, PenLine, Reply, Send, SendHorizontal, Stamp, X } from 'lucide-react';
 import { CLASS_DONATION_MAIL_IMAGE_SOURCE, CLASS_DONATION_MAIL_SENDER_LABEL } from '../../lib/classDonation';
+import { getDisplayImageSrc } from '../../lib/displayImage';
+import { loadFeatureFont } from '../../lib/featureFonts';
 import { getFailureProfileImage, type FailureProfileAssignments } from '../../lib/failureExhibition';
 import { STOCK_MAIL_SENDER, STOCK_MAIL_STAMP, TEACHER_LETTER_RECIPIENT, type StudentLetter } from '../../lib/studentLife';
 import { isTodayFriendStudentNumber } from '../../lib/todayFriend';
@@ -146,6 +148,7 @@ export default function StudentMailboxPage({
   const activeStudent = useRef(studentNumber);
   const pendingSubmission = useRef<symbol | null>(null);
   activeStudent.current = studentNumber;
+  useEffect(() => loadFeatureFont('writing'), []);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; editGeneration.current++; };
@@ -410,17 +413,17 @@ export default function StudentMailboxPage({
                   <span className="student-mail-envelope-flap" aria-hidden="true" />
                   <span className="student-mail-envelope-stamp" data-teacher={letter.senderLabel === '선생님' ? 'true' : undefined} data-house={isFromHouse ? 'true' : undefined} data-bank={isFromBank ? 'true' : undefined} data-donation={isFromDonation ? 'true' : undefined} data-writing={isFromWriting ? 'true' : undefined} data-stock={isFromStock ? 'true' : undefined} data-profile={profileImage !== null ? 'true' : undefined} aria-hidden="true">
                     {letter.senderLabel === '선생님' ? (
-                      <img src="/(편지용) 선생님.png" alt="" draggable={false} />
+                      <img src={getDisplayImageSrc('/(편지용) 선생님.png')} alt="" draggable={false} />
                     ) : isFromHouse ? (
-                      <img src={HOUSE_MAIL_STAMP} alt="" draggable={false} />
+                      <img src={getDisplayImageSrc(HOUSE_MAIL_STAMP)} alt="" draggable={false} />
                     ) : isFromBank ? (
-                      <img src="/mail-bank-dol-dol.png" alt="" draggable={false} />
+                      <img src={getDisplayImageSrc('/mail-bank-dol-dol.png')} alt="" draggable={false} />
                     ) : isFromDonation ? (
-                      <img src={CLASS_DONATION_MAIL_IMAGE_SOURCE} alt="" draggable={false} />
+                      <img src={getDisplayImageSrc(CLASS_DONATION_MAIL_IMAGE_SOURCE)} alt="" draggable={false} />
                     ) : isFromWriting ? (
-                      <img src={DAILY_WRITING_STAMP_IMAGE_SOURCE} alt="" draggable={false} />
+                      <img src={getDisplayImageSrc(DAILY_WRITING_STAMP_IMAGE_SOURCE)} alt="" draggable={false} />
                     ) : isFromStock ? (
-                      <img src={STOCK_MAIL_STAMP} alt="" draggable={false} />
+                      <img src={getDisplayImageSrc(STOCK_MAIL_STAMP)} alt="" draggable={false} />
                     ) : profileImage !== null ? (
                       <img src={profileImage} alt="" draggable={false} />
                     ) : (
@@ -516,17 +519,17 @@ export default function StudentMailboxPage({
                   <h2 id="student-mail-letter-title">{getLetterDisplayTitle(selectedLetter.title)}</h2>
                   <span className="student-mail-postmark" data-teacher={selectedLetter.senderLabel === '선생님' ? 'true' : undefined} data-kind={getMailKind(selectedLetter)} data-house={selectedIsHouseLetter ? 'true' : undefined} data-bank={selectedIsBankLetter ? 'true' : undefined} data-donation={selectedIsDonationLetter ? 'true' : undefined} data-writing={selectedIsDailyWritingLetter ? 'true' : undefined} data-stock={selectedIsStockLetter ? 'true' : undefined} data-profile={selectedProfileImage !== null ? 'true' : undefined} aria-label={selectedIsHouseLetter ? '목수 고키리 우표' : selectedIsBankLetter ? '은행원 돝돝' : selectedIsDonationLetter ? CLASS_DONATION_MAIL_SENDER_LABEL : selectedIsDailyWritingLetter ? '밥집 아주머니 가히 우표' : selectedIsStockLetter ? `${STOCK_MAIL_SENDER} 우표` : selectedProfileStudentNumber !== null ? `${selectedProfileStudentNumber}번 프로필 우표` : `${getStampLabel(getMailKind(selectedLetter))} 우표`}>
                     {selectedLetter.senderLabel === '선생님' ? (
-                      <img src="/(편지용) 선생님.png" alt="" draggable={false} />
+                      <img src={getDisplayImageSrc('/(편지용) 선생님.png')} alt="" draggable={false} />
                     ) : selectedIsHouseLetter ? (
-                      <img src={HOUSE_MAIL_STAMP} alt="" draggable={false} />
+                      <img src={getDisplayImageSrc(HOUSE_MAIL_STAMP)} alt="" draggable={false} />
                     ) : selectedIsBankLetter ? (
-                      <img src="/mail-bank-dol-dol.png" alt="" draggable={false} />
+                      <img src={getDisplayImageSrc('/mail-bank-dol-dol.png')} alt="" draggable={false} />
                     ) : selectedIsDonationLetter ? (
-                      <img src={CLASS_DONATION_MAIL_IMAGE_SOURCE} alt="" draggable={false} />
+                      <img src={getDisplayImageSrc(CLASS_DONATION_MAIL_IMAGE_SOURCE)} alt="" draggable={false} />
                     ) : selectedIsDailyWritingLetter ? (
-                      <img src={DAILY_WRITING_STAMP_IMAGE_SOURCE} alt="" draggable={false} />
+                      <img src={getDisplayImageSrc(DAILY_WRITING_STAMP_IMAGE_SOURCE)} alt="" draggable={false} />
                     ) : selectedIsStockLetter ? (
-                      <img src={STOCK_MAIL_STAMP} alt="" draggable={false} />
+                      <img src={getDisplayImageSrc(STOCK_MAIL_STAMP)} alt="" draggable={false} />
                     ) : selectedProfileImage !== null ? (
                       <img src={selectedProfileImage} alt="" draggable={false} />
                     ) : (
@@ -547,7 +550,7 @@ export default function StudentMailboxPage({
             </div>
           ) : (
             <div className="student-mail-empty-stage">
-              <img src="/mail-carrier-totgi.png" alt="" draggable={false} />
+              <img src={getDisplayImageSrc('/mail-carrier-totgi.png')} alt="" draggable={false} />
               <p>{activeLetters.length === 0
                 ? (folder === 'inbox' ? '도착한 편지가 없어요' : '아직 보낸 편지가 없어요')
                 : '편지를 골라 보세요'}</p>

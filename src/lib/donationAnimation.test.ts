@@ -19,7 +19,7 @@ test('기부 미완료 상태에서는 감사 GIF를 불러오지 않는다', ()
   const incompleteDonationMarkup = renderDonationPage(false);
 
   assert.doesNotMatch(incompleteDonationMarkup, /donation-thanks-075x\.gif/);
-  assert.match(incompleteDonationMarkup, /donation-character-[1-4]\.png/);
+  assert.match(incompleteDonationMarkup, /\/display\/donation-character-[1-4]\.webp/);
   assert.doesNotMatch(incompleteDonationMarkup, /student-donation-animation is-completed/);
   assert.match(incompleteDonationMarkup, /목표 달성 보상/);
   assert.match(incompleteDonationMarkup, /<h2 id="student-donation-title">학급 보드게임<\/h2>/);

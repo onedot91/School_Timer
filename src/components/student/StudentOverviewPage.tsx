@@ -12,6 +12,7 @@ import {
   type StudentPetState,
 } from '../../lib/studentPet';
 import { useModalFocus } from '../../lib/useModalFocus';
+import { getDisplayImageSrc } from '../../lib/displayImage';
 import StudentBalanceSummary from './StudentBalanceSummary';
 import { EGG_HATCH_SCENE_MS, EGG_HATCH_SCENE_REDUCED_MS, StudentPetEggFeed, StudentPetEggHatch } from './StudentPetEgg';
 import StudentPetPortrait from './StudentPetPortrait';
@@ -337,7 +338,7 @@ export default function StudentOverviewPage({
                       });
                     }}
                   >
-                    <img src={character.imageSrc} alt="" />
+                    <img src={getDisplayImageSrc(character.imageSrc)} alt="" loading="lazy" />
                     <span>
                       <strong>{character.name}</strong>
                       <small>{active ? '사용 중' : '선택하기'}</small>
@@ -396,7 +397,7 @@ export default function StudentOverviewPage({
                     disabled={isHouseSaving || active}
                     onClick={() => selectHouse(house.id)}
                   >
-                    <img src={house.imageSrc} alt="" />
+                    <img src={getDisplayImageSrc(house.imageSrc)} alt="" loading="lazy" />
                     <span><strong>{house.name}</strong><small>{active ? '사용 중' : '선택하기'}</small></span>
                     {active ? <Check size={20} aria-hidden="true" /> : null}
                   </button>

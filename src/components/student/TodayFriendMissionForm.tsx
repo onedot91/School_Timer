@@ -23,6 +23,7 @@ import {
   todayFriendVisibleTraitMessage,
 } from '../../lib/todayFriendCommonalityGuard';
 import type { TodayFriendStudentMission } from '../../lib/todayFriendState';
+import { loadFeatureFont } from '../../lib/featureFonts';
 import StableLabel from '../StableLabel';
 
 interface TodayFriendMissionFormProps {
@@ -105,6 +106,7 @@ export default function TodayFriendMissionForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const editedRef = useRef(false);
   const [inputReady, setInputReady] = useState(false);
+  useEffect(() => loadFeatureFont('writing'), []);
   useEffect(() => {
     let active = true;
     setInputReady(false);

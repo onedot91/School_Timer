@@ -185,6 +185,7 @@ import {
   type StudentCharacter,
 } from '../lib/studentCharacters';
 import { resolveLockedStudentCharacterWalker, type StudentCharacterWalkLock } from '../lib/studentCharacterWalkLock';
+import { getDisplayImageSrc } from '../lib/displayImage';
 import {
   cancelDailyWritingRewardInSettings,
   claimDailyWritingRewardInSettings,
@@ -3950,7 +3951,7 @@ function StudentCharacterShowcase({
               <div className="student-character-gesture">
                 <div className="student-character-artwork" data-speaking={shouldUseSpeechImage || undefined}>
                   <img
-                    src={character.imageSrc}
+                    src={getDisplayImageSrc(character.imageSrc)}
                     alt={shouldUseSpeechImage ? character.speechImageAlt ?? character.alt : character.alt}
                     className="student-character-image student-character-base-image"
                     draggable={false}
@@ -3958,7 +3959,7 @@ function StudentCharacterShowcase({
                   />
                   {!christmas && character.id === 'student-12-dough-eater' ? (
                     <img
-                      src="/student-characters/character-12-eating-wide.png"
+                      src={getDisplayImageSrc('/student-characters/character-12-eating-wide.png')}
                       alt=""
                       aria-hidden="true"
                       className="student-character-image student-character-eating-image"
@@ -3968,7 +3969,7 @@ function StudentCharacterShowcase({
                   <div className="student-character-pose-layer" aria-hidden="true">
                     {character.speechImageSrc ? (
                       <img
-                        src={character.speechImageSrc}
+                        src={getDisplayImageSrc(character.speechImageSrc)}
                         alt=""
                         className="student-character-image student-character-speech-image"
                         draggable={false}
@@ -8420,8 +8421,8 @@ export default function TimerPage() {
   const timerNotificationMessage = activeClassEndImage?.message ?? characterMessage;
   const timerNotificationTextColorClass = showClassEndImage ? 'teacher-tone-text-accent' : colorClass;
   const defaultNotificationImage = showClassEndImage
-    ? '/first-break-bear.png?v=20260527'
-    : '/character.png?v=20260301';
+    ? getDisplayImageSrc('/first-break-bear.png?v=20260527')
+    : getDisplayImageSrc('/character.png?v=20260301');
   const christmasNotificationImage = showClassEndImage
     ? '/teacher-christmas/milk.webp'
     : '/teacher-christmas/announcement.webp';
@@ -10527,7 +10528,7 @@ export default function TimerPage() {
           <div className="teacher-shop-skin-list">
             {teacherVisibleCharacterPrizes.map((character) => (
               <article key={character.id}>
-                <img src={character.imageSrc} alt="" width={192} height={192} loading="lazy" />
+                <img src={getDisplayImageSrc(character.imageSrc)} alt="" width={192} height={192} loading="lazy" />
                 <span>{character.name}</span>
               </article>
             ))}
@@ -10541,7 +10542,7 @@ export default function TimerPage() {
             {orderTeacherHouseShopCatalog().map((house) => (
               <article key={house.id}>
                 {'creatorStudentNumber' in house ? <span className="teacher-house-creator-badge" aria-label={`제작자 ${house.creatorStudentNumber}번`}>{house.creatorStudentNumber}번</span> : null}
-                <img src={house.imageSrc} alt="" />
+                <img src={getDisplayImageSrc(house.imageSrc)} alt="" loading="lazy" />
                 <div><strong>{house.name}</strong><span>{house.price} 고마</span></div>
               </article>
             ))}
@@ -10564,7 +10565,7 @@ export default function TimerPage() {
                           <span className="teacher-shop-character-bubble" key={bubble.text} style={{ left: bubble.left, top: bubble.top }}>{bubble.text}</span>
                         ))}
                         {character
-                          ? <img src={!character.speech && character.speechImageSrc ? character.speechImageSrc : character.imageSrc} alt={!character.speech && character.speechImageAlt ? character.speechImageAlt : character.alt} width={192} height={192} loading="lazy" decoding="async" />
+                          ? <img src={getDisplayImageSrc(!character.speech && character.speechImageSrc ? character.speechImageSrc : character.imageSrc)} alt={!character.speech && character.speechImageAlt ? character.speechImageAlt : character.alt} width={192} height={192} loading="lazy" decoding="async" />
                           : <span className="teacher-shop-character-placeholder">캐릭터 대기</span>}
                       </div>
                       {!character?.speechBubbles && (speech !== null || !character?.speechImageSrc) ? <p className="teacher-shop-character-message" data-empty={speech === null ? 'true' : undefined}>
@@ -10830,7 +10831,7 @@ export default function TimerPage() {
           <div><h3>{isStartingTeacherConversation ? '새 편지' : `${formatStudentNumberLabel(selectedMailStudentNumber)} 학생`}</h3></div>
           <label className="teacher-mail-new-recipient teacher-mail-sender">
             <span className="teacher-mail-sender-stamp" data-teacher={mailSender === '선생님' ? 'true' : undefined} role="img" aria-label={`${mailSender} 우표`}>
-              <img src={mailSenderStamp} alt="" draggable={false} />
+              <img src={getDisplayImageSrc(mailSenderStamp)} alt="" draggable={false} />
             </span>
             <span>보내는 사람</span>
             <select aria-label="보내는 사람" value={mailSender} disabled={isMailSending} onChange={event => { mailEditVersionRef.current++; setMailSender(event.target.value); }}>
@@ -12190,7 +12191,7 @@ export default function TimerPage() {
                 >
                   <div className="morning-reading-bubble">독서 시간입니다.</div>
                   <img
-                    src="/reading-bear-cutout.png?v=20260603"
+                    src={getDisplayImageSrc('/reading-bear-cutout.png?v=20260603')}
                     alt="책을 읽고 있는 곰 캐릭터"
                     className="morning-reading-image"
                     draggable={false}

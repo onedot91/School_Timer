@@ -3,6 +3,7 @@ import { getKoreanDateKey, getRelativeKoreanWeekdayLabel, STUDENT_DEPOSIT_MINIMU
 import StudentConfirmDialog from './StudentConfirmDialog';
 import StableLabel from '../StableLabel';
 import { getStudentBankAmountIssue, type StudentBankAmountIssue, type StudentBankAmountKind } from '../../lib/studentAmountIssue';
+import { getDisplayImageSrc } from '../../lib/displayImage';
 
 interface StudentBankPageProps {
   state: StudentEconomyState;
@@ -158,7 +159,7 @@ export default function StudentBankPage({ state, studentNumber, isSaving, onActi
     <section className="student-economy-panel" aria-label="은행">
       <div className="student-bank-grid">
         <article>
-          <img className="student-bank-card-scene" src="/bank-deposit-scene.png" alt="예금 안내 그림" />
+          <img className="student-bank-card-scene" src={getDisplayImageSrc('/bank-deposit-scene.png')} alt="예금 안내 그림" />
           <div className="student-bank-summary">
             <div className="student-bank-card-amount"><small>맡긴 고마</small><strong>{state.deposit} 고마</strong></div>
             {state.deposits.length > 0 ? <div className="student-bank-outcome"><b>→ 만기 {depositPayout} 고마</b><span>{nextDepositMaturityDate ? getRelativeKoreanWeekdayLabel(today, nextDepositMaturityDate) : `진행 중 ${state.deposits.length}건`}</span></div> : <b className="student-bank-empty">맡긴 고마 없음</b>}
@@ -166,7 +167,7 @@ export default function StudentBankPage({ state, studentNumber, isSaving, onActi
           <button type="button" className={activeDeposit && !canClaimActiveDeposit ? 'student-bank-break-button' : undefined} disabled={isSaving} onClick={handleDepositButton}><StableLabel busy={pendingAction === 'deposit'} busyLabel="처리 중" label={activeDeposit ? canClaimActiveDeposit ? '예금 받기' : '예금 깨기' : '예금 (고마 맡기기)'} /></button>
         </article>
         <article>
-          <img className="student-bank-card-scene" src={state.loan > 0 ? '/bank-repayment-scene.png' : '/bank-loan-scene.png'} alt={state.loan > 0 ? '상환 안내 그림' : '대출 안내 그림'} />
+          <img className="student-bank-card-scene" src={getDisplayImageSrc(state.loan > 0 ? '/bank-repayment-scene.png' : '/bank-loan-scene.png')} alt={state.loan > 0 ? '상환 안내 그림' : '대출 안내 그림'} />
           <div className="student-bank-summary student-bank-loan-summary">
             <div className="student-bank-card-amount"><small>{state.loan > 0 ? '갚을 고마' : '빌린 고마'}</small><strong>{state.loan} 고마</strong></div>
             <b className={state.loan > 0 ? 'student-bank-outcome' : 'student-bank-empty'}>{state.loan > 0 ? `${loanDueLabel}까지 갚기` : '빌린 고마 없음'}</b>
@@ -174,7 +175,7 @@ export default function StudentBankPage({ state, studentNumber, isSaving, onActi
           <button type="button" className={state.loan > 0 ? 'student-bank-repay-button' : undefined} disabled={isSaving} onClick={() => setActiveModal('loan')}><StableLabel busy={pendingAction === 'loan'} busyLabel="처리 중" label={state.loan > 0 ? '상환(고마 갚기)' : '대출 (고마 빌리기)'} /></button>
         </article>
         <article>
-          <img className="student-bank-card-scene" src="/bank-transfer-scene.png" alt="송금 안내 그림" />
+          <img className="student-bank-card-scene" src={getDisplayImageSrc('/bank-transfer-scene.png')} alt="송금 안내 그림" />
           <div className="student-bank-summary">
             <div className="student-bank-card-amount"><small>오늘 보낼 수 있는 횟수</small><strong>하루 1회</strong></div>
             <b className="student-bank-outcome">최대 30고마 · 한 명</b>
