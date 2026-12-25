@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { applyTeacherStorageCommand } from '../server/teacherStorageCommands.js';
 import { TEACHER_MAIL_SENDERS, normalizeStudentLifeState, getTeacherStudentConversation } from './studentLife.js';
 import StudentMailboxPage from '../components/student/StudentMailboxPage';
+import { getDisplayImageSrc } from './displayImage';
 
 const context = { requestId: 'test-character', createdAt: '2026-09-09T04:00:00.000Z' };
 const stamps = ['/mail-donation-baby-goma.png', '/mail-bank-dol-dol.png', '/(편지용) 고키리.png', '/daily-writing-letter-gahi.png', '/mail-stock-mre-neogul.png'];
@@ -27,7 +28,7 @@ for (const [index, senderLabel] of TEACHER_MAIL_SENDERS.slice(1).entries()) {
       studentNumber: 1, profileAssignments: {}, letters, sentLetters: [], unreadCount: 1,
       isSaving: false, onRead: async () => {}, onSend: async () => true, onBack: () => {},
     }));
-    assert.ok(html.includes(stamps[index]));
+    assert.ok(html.includes(`src="${getDisplayImageSrc(stamps[index])}"`));
     assert.ok(html.includes(senderLabel));
     assert.ok(existsSync(`public${stamps[index]}`));
   });

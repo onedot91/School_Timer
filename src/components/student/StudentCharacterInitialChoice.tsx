@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ImageOff, X } from 'lucide-react';
 import { STUDENT_CHARACTER_PRIZES, getStudentCharacterInitials, hasStudentCharacterInitials, type StudentCharacterChoice, type StudentCharacterPrizeId, type StudentEconomyAction, type StudentEconomyState } from '../../lib/studentEconomy';
+import { getDisplayImageSrc } from '../../lib/displayImage';
 import { useModalFocus } from '../../lib/useModalFocus';
 
 interface StudentCharacterInitialChoiceProps {
@@ -38,7 +39,7 @@ export function StudentCharacterInitialCard({ character, number, isSelected, isR
         {isRevealed && imageStatus === 'ready' ? <span className="student-gacha-initial-burst">
           {Array.from({ length: 8 }, (_, index) => <i key={index} />)}
         </span> : null}
-        {isRevealed && imageStatus !== 'failed' ? <img className="student-gacha-initial-skin" src={character.imageSrc} alt=""
+        {isRevealed && imageStatus !== 'failed' ? <img className="student-gacha-initial-skin" src={getDisplayImageSrc(character.imageSrc)} alt=""
           onLoad={() => setImageStatus('ready')} onError={() => setImageStatus('failed')} /> : null}
         {isRevealed && imageStatus === 'failed' ? <span className="student-gacha-initial-image-error"><ImageOff /><span>이미지 없음</span></span> : null}
       </span>

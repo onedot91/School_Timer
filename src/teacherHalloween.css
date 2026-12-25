@@ -108,11 +108,6 @@
   color: var(--teacher-text-secondary) !important;
 }
 
-.teacher-app[data-season="halloween"] .timer-main-shell .editorial-schedule-board .schedule-row-period-badge {
-  color: var(--teacher-accent) !important;
-  background: rgba(255, 157, 69, 0.14) !important;
-}
-
 .teacher-app[data-season="halloween"] .timer-main-shell .schedule-row-active :where(.schedule-row-title, .schedule-row-subject, .schedule-row-time, .schedule-row-period-badge) {
   color: #2a1606 !important;
 }

@@ -28,3 +28,20 @@ test('Netlify and Vercel deployment headers deny unused browser capabilities', a
   assert.match(contentSecurityPolicy ?? '', /font-src[^;]*https:\/\/cdn\.jsdelivr\.net/);
   assert.match(contentSecurityPolicy ?? '', /font-src[^;]*https:\/\/fonts\.gstatic\.com/);
 });
+
+test('배포 번호가 붙은 화면 코드만 브라우저에 오래 보관하고 첫 페이지는 매번 확인한다', async () => {
+  const netlify = await readFile(new URL('../../netlify.toml', import.meta.url), 'utf8');
+  const vercel = JSON.parse(await readFile(new URL('../../vercel.json', import.meta.url), 'utf8')) as {
+    readonly headers: readonly { readonly source: string; readonly headers: readonly { readonly key: string; readonly value: string }[] }[];
+  };
+  const cacheRules = Object.fromEntries(vercel.headers.flatMap(({ source, headers }) => headers
+    .filter(({ key }) => key === 'Cache-Control').map(({ value }) => [source, value])));
+
+  assert.deepEqual(cacheRules, {
+    '/': 'no-cache',
+    '/index.html': 'no-cache',
+    '/app-startup.js': 'no-cache',
+    '/assets/(.*)': 'public, max-age=31536000, immutable',
+  });
+  assert.match(netlify, /for = "\/assets\/\*"\s*\[headers\.values\]\s*"Cache-Control" = "public, max-age=31536000, immutable"/);
+});

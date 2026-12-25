@@ -9,6 +9,7 @@ import {
 import type { StudentEmotionDefinition } from '../../lib/studentEmotion';
 import { STUDENT_CHARACTER_SKINS, STUDENT_HOUSE_DESIGNS, type StudentCharacterPrizeId, type StudentCustomHouseTheme, type StudentHouseDesignId } from '../../lib/studentEconomy';
 import { getPetSpriteSheet } from '../../lib/petSprites';
+import { getDisplayImageSrc } from '../../lib/displayImage';
 import { isStudentFeatureOpen } from '../../lib/studentFeatureRelease';
 import { StudentEmotionOrbVisual } from './StudentEmotionOrb';
 import StudentPetWalker from './StudentPetWalker';
@@ -155,7 +156,7 @@ export default function StudentPetStage({ pet, hasUnreadMail, isHouseRepaired, a
       <img
         className={`student-home-house${activeHouseId === 'custom' && customHouseTheme ? ` student-home-house-${customHouseTheme}` : ''}`}
         style={activeHouseStageStyle}
-        src={activeHouse?.imageSrc ?? (isHouseRepaired ? '/student-house-after.webp' : '/student-house-before.webp')}
+        src={activeHouse ? getDisplayImageSrc(activeHouse.imageSrc) : isHouseRepaired ? '/student-house-after.webp' : '/student-house-before.webp'}
         alt=""
         aria-hidden="true"
         draggable={false}
@@ -261,7 +262,7 @@ export default function StudentPetStage({ pet, hasUnreadMail, isHouseRepaired, a
         onKeyDown={handleGomaKeyDown}
       >
         {activeCharacter ? (
-          <img className="student-goma-selected-character" src={activeCharacter.imageSrc} alt={activeCharacter.name} draggable={false} decoding="async" fetchPriority="low" />
+          <img className="student-goma-selected-character" src={getDisplayImageSrc(activeCharacter.imageSrc)} alt={activeCharacter.name} draggable={false} decoding="async" fetchPriority="low" />
         ) : (
           <img src="/goma-canvas-character.webp" alt="" draggable={false} decoding="async" fetchPriority="low" />
         )}

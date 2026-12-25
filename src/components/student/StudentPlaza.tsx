@@ -1,4 +1,5 @@
 import { getDailyDonationCharacterSource } from '../../lib/dailyDonationCharacter';
+import { getDisplayImageSrc } from '../../lib/displayImage';
 import { getKoreanLocalDateKey } from '../../lib/studentEmotion';
 
 export type StudentStoreSection = 'plaza' | 'bank' | 'shop' | 'auction' | 'securities' | 'securities-trade' | 'donation';
@@ -19,7 +20,7 @@ export default function StudentPlaza({ onOpen }: StudentPlazaProps) {
 
   return (
     <section className="student-plaza" aria-label="고마 광장">
-      <img src="/student-plaza.png" alt="은행, 상점, 경매장, 투자 공간이 있는 고마 광장" />
+      <img src={getDisplayImageSrc('/student-plaza.png')} alt="은행, 상점, 경매장, 투자 공간이 있는 고마 광장" />
       {HOTSPOTS.map((hotspot) => (
         <button
           key={hotspot.section}
@@ -37,7 +38,7 @@ export default function StudentPlaza({ onOpen }: StudentPlazaProps) {
         aria-label="기부하러 이동"
         onClick={() => onOpen('donation')}
       >
-        <img src={donationCharacterSource} alt="" />
+        <img src={getDisplayImageSrc(donationCharacterSource)} alt="" />
       </button>
     </section>
   );

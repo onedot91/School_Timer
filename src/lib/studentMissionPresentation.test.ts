@@ -204,8 +204,8 @@ test('교사가 추가한 미션은 일일 미션의 가장 앞에 표시된다'
   assert.ok(weeklyMissionIndex < personalQuestionMissionIndex);
   assert.ok(personalQuestionMissionIndex < failureExhibitionMissionIndex);
   assert.ok(failureExhibitionMissionIndex < sudokuMissionIndex);
-  assert.match(markup, /src="\/mission-illustrations\/teacher-mission-3\.png"/);
-  assert.match(markup, /src="\/mission-illustrations\/today-friend\.png"/);
+  assert.match(markup, /src="\/display\/mission-illustrations\/teacher-mission-3\.webp"/);
+  assert.match(markup, /src="\/display\/mission-illustrations\/today-friend\.webp"/);
   assert.match(markup, /student-mission-illustration-title/);
   assert.match(markup, />인사하기</);
   assert.match(markup, /student-mission-card-manual/);
@@ -405,14 +405,14 @@ test('전용 일러스트가 있는 미션 카드는 해당 4대3 이미지를 �
   const markup = renderToStaticMarkup(missionsPage);
 
   // Then
-  assert.match(markup, /src="\/mission-illustrations\/classroom-role\.png"/);
-  assert.match(markup, /src="\/mission-illustrations\/emotion-orbs\.png"/);
-  assert.match(markup, /src="\/mission-illustrations\/writing\.png"/);
-  assert.match(markup, /src="\/mission-illustrations\/sudoku\.png"/);
-  assert.match(markup, /src="\/mission-illustrations\/number-baseball\.png"/);
-  assert.match(markup, /src="\/mission-illustrations\/newspaper-question\.png"/);
-  assert.match(markup, /src="\/mission-illustrations\/failure-exhibition\.png"/);
-  assert.match(markup, /src="\/mission-illustrations\/read-books\.png"/);
-  assert.match(markup, /src="\/mission-illustrations\/classword-game\.png"/);
-  assert.match(markup, /src="\/mission-illustrations\/today-friend\.png"/);
+  assert.match(markup, /src="\/display\/mission-illustrations\/classroom-role\.webp"/);
+  assert.match(markup, /src="\/display\/mission-illustrations\/emotion-orbs\.webp"/);
+  assert.match(markup, /src="\/display\/mission-illustrations\/writing\.webp"/);
+  assert.match(markup, /src="\/display\/mission-illustrations\/sudoku\.webp"/);
+  assert.match(markup, /src="\/display\/mission-illustrations\/number-baseball\.webp"/);
+  assert.match(markup, /src="\/display\/mission-illustrations\/newspaper-question\.webp"/);
+  assert.match(markup, /src="\/display\/mission-illustrations\/failure-exhibition\.webp"/);
+  assert.match(markup, /src="\/display\/mission-illustrations\/read-books\.webp"/);
+  assert.match(markup, /src="\/display\/mission-illustrations\/classword-game\.webp"/);
+  assert.match(markup, /src="\/display\/mission-illustrations\/today-friend\.webp"/);
 });

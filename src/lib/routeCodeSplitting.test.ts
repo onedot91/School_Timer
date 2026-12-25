@@ -57,14 +57,23 @@ test('처리 중 고마 그림은 홈 배경보다 낮은 우선순위로 미리
   assert.match(rootAppSource, /preloadStudentHomeScene\(\);\s*preloadGomaLoadingArt\(\);/);
 });
 
-test('웹 폰트 연결은 앱 스타일 파싱 전에 시작한다', () => {
+test('첫 화면은 외부 글꼴 목록을 기다리지 않고 기본 글꼴이 늦어도 글자를 먼저 보여 준다', () => {
+  assert.doesNotMatch(indexHtmlSource, /<link[^>]*rel="stylesheet"/);
+  assert.doesNotMatch(indexHtmlSource, /fonts\.(googleapis|gstatic)\.com/);
   assert.match(indexHtmlSource, /rel="preconnect" href="https:\/\/cdn\.jsdelivr\.net" crossorigin/);
-  assert.match(indexHtmlSource, /rel="stylesheet" href="https:\/\/cdn\.jsdelivr\.net\/gh\/sun-typeface\/SUIT@2\/fonts\/variable\/woff2\/SUIT-Variable\.css"/);
-  assert.match(indexHtmlSource, /rel="preconnect" href="https:\/\/fonts\.gstatic\.com" crossorigin/);
-  assert.match(indexHtmlSource, /family=Noto\+Serif\+KR:wght@400;500;600;700;900&family=Jua&family=Gowun\+Dodum&display=swap/);
+  assert.match(stylesheetSource, /@font-face \{\s*font-family: "SUIT Variable";[^}]*font-weight: 100 900;[^}]*font-display: swap;[^}]*https:\/\/cdn\.jsdelivr\.net\/gh\/sun-typeface\/SUIT@2\/fonts\/variable\/woff2\/SUIT-Variable\.woff2/);
   assert.doesNotMatch(stylesheetSource, /@import url\("https:\/\//);
+});
+
+test('경매와 글쓰기 글꼴은 그 글꼴을 쓰는 화면에서만 받는다', () => {
   assert.match(stylesheetSource, /--font-writing: "Noto Serif KR", serif;/);
   assert.match(stylesheetSource, /\.student-mailbox-view \.student-letter-paper \{[\s\S]*?font-family: var\(--font-writing\);/);
   assert.match(stylesheetSource, /\.student-mailbox-view \.student-letter-paper :is\(h2, p, \.student-letter-footer, input, select, textarea\),[\s\S]*?font-family: var\(--font-writing\);/);
   assert.match(stylesheetSource, /\.today-friend-form input:not\(\[type='checkbox'\]\),\s*\.today-friend-form textarea \{\s*font-family: var\(--font-writing\);/);
+  assert.match(stylesheetSource, /\.student-mode-page\[data-auction-hall="true"\] \{\s*--auction-display-font: "Jua"[^}]*--auction-text-font: "Gowun Dodum"/);
+  for (const [path, font] of [
+    ['../components/student/StudentMailboxPage.tsx', 'writing'],
+    ['../components/student/TodayFriendMissionForm.tsx', 'writing'],
+    ['../components/AuctionRoom.tsx', 'auction'],
+  ]) assert.ok(readFileSync(new URL(path, import.meta.url), 'utf8').includes(`useEffect(() => loadFeatureFont('${font}'), []);`), path);
 });

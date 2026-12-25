@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Gavel } from 'lucide-react';
 import {
   AUCTION_MAX_ITEMS_PER_DAY,
@@ -7,6 +7,7 @@ import {
   type AuctionItem,
 } from '../lib/currency';
 import type { FailureProfileAssignments } from '../lib/failureExhibition';
+import { loadFeatureFont } from '../lib/featureFonts';
 import { AuctionItemCard } from './AuctionItemCard';
 
 interface AuctionRoomProps {
@@ -38,6 +39,7 @@ export default function AuctionRoom({
   seat,
   onSelectItem,
 }: AuctionRoomProps) {
+  useEffect(() => loadFeatureFont('auction'), []);
   const items = auctionItems.slice(0, AUCTION_MAX_ITEMS_PER_DAY);
   // The stage always holds six places; unused ones stay as blank tickets.
   const emptySlots = Array.from({ length: AUCTION_MAX_ITEMS_PER_DAY - items.length }, (_, index) => index);

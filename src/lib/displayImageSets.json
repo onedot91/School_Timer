@@ -1,0 +1,34 @@
+{
+  "folders": {
+    "goma-skins": { "longest": 480 },
+    "goma-capsules": { "longest": 400, "lossless": true },
+    "student-house-designs": { "longest": 960 },
+    "mission-illustrations": { "longest": 480 },
+    "today-friend": { "longest": 1200 },
+    "student-characters": { "longest": 800 }
+  },
+  "files": {
+    "student-plaza.png": { "longest": 1440 },
+    "student-house-carpenter-elephant.png": { "longest": 640 },
+    "donation-character-1.png": { "longest": 640 },
+    "donation-character-2.png": { "longest": 640 },
+    "donation-character-3.png": { "longest": 640 },
+    "donation-character-4.png": { "longest": 640 },
+    "bank-deposit-scene.png": { "longest": 600 },
+    "bank-loan-scene.png": { "longest": 600 },
+    "bank-repayment-scene.png": { "longest": 600 },
+    "bank-transfer-scene.png": { "longest": 600 },
+    "mail-carrier-totgi.png": { "longest": 400 },
+    "mail-bank-dol-dol.png": { "longest": 240 },
+    "mail-donation-baby-goma.png": { "longest": 240 },
+    "mail-stock-mre-neogul.png": { "longest": 240 },
+    "(편지용) 고키리.png": { "longest": 240 },
+    "(편지용) 선생님.png": { "longest": 240 },
+    "daily-writing-letter-gahi.png": { "longest": 240 },
+    "daily-writing-cook-gahi.png": { "longest": 240 },
+    "classword/bonus-question.png": { "longest": 480 },
+    "character.png": { "longest": 500 },
+    "first-break-bear.png": { "longest": 640 },
+    "reading-bear-cutout.png": { "longest": 640 }
+  }
+}

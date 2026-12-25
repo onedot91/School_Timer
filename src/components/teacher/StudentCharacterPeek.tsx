@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { StudentCharacter } from '../../lib/studentCharacters';
+import { getDisplayImageSrc } from '../../lib/displayImage';
 import {
   PEEK_DURATION_MS,
   PEEK_FIRST_DELAY_MS,
@@ -199,8 +200,8 @@ export default function StudentCharacterPeek({
         : undefined;
 
       const [mainBox, partnerBox] = await Promise.all([
-        loadContentBox(main.imageSrc),
-        partner ? loadContentBox(partner.imageSrc) : Promise.resolve(null),
+        loadContentBox(getDisplayImageSrc(main.imageSrc)),
+        partner ? loadContentBox(getDisplayImageSrc(partner.imageSrc)) : Promise.resolve(null),
       ]);
       if (cancelled) return;
       if (!mainBox) {
@@ -343,7 +344,7 @@ export function StudentCharacterPeekFigure({ character, layout, speech, delayMs 
         <div className="student-character-peek-gesture">
           <div className="student-character-peek-bob">
             <div className="student-character-peek-art" style={artStyle}>
-              <img src={character.imageSrc} alt="" draggable={false} style={imageStyle} />
+              <img src={getDisplayImageSrc(character.imageSrc)} alt="" draggable={false} style={imageStyle} />
             </div>
           </div>
         </div>

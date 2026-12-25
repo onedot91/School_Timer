@@ -10,6 +10,7 @@
     "build": "node dev/buildVerified.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist",
+    "images": "node dev/generateDisplayImages.mjs",
     "test": "node --import tsx --test src/lib/*.test.ts tests/api/*.test.ts",
     "test:storage": "node dev/verifyStorage.mjs",
     "test:storage:load": "node --import tsx tests/storage/classroomSaveBenchmark.ts",

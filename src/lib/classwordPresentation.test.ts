@@ -105,7 +105,7 @@ test('오늘의 주제는 학생 헤더에 한 번만 표시하고 남은 높이
 });
 
 test('보너스 문제는 큰 본문과 하나의 예시 배지 아래 두 초성 예문을 사용한다', () => {
-  assert.match(studentQuiz, /src="\/classword\/bonus-question\.png"/);
+  assert.match(studentQuiz, /src=\{getDisplayImageSrc\('\/classword\/bonus-question\.png'\)\}/);
   assert.doesNotMatch(studentQuiz, />오늘의 낱말 퀴즈</);
   assert.match(studentQuiz, /state\.question\.examples\.map/);
   assert.equal(studentQuiz.match(/>예시<\/span>/g)?.length, 1);

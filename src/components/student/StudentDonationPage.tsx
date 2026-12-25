@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
 import { getDailyDonationCharacterSource } from '../../lib/dailyDonationCharacter';
+import { getDisplayImageSrc } from '../../lib/displayImage';
 import { getKoreanLocalDateKey } from '../../lib/studentEmotion';
 
 interface StudentDonationPageProps {
@@ -19,7 +20,7 @@ export default function StudentDonationPage({ itemName = '', totalAmount, target
     <section className="student-donation-page" aria-labelledby="student-donation-title">
       <picture className={`student-donation-animation${isCompleted ? ' is-completed' : ''}`}>
         <img
-          src={isCompleted ? '/donation-thanks-075x.gif' : donationCharacterSource}
+          src={isCompleted ? '/donation-thanks-075x.gif' : getDisplayImageSrc(donationCharacterSource)}
           alt={isCompleted ? '기부 감사합니다 애니메이션' : '학급 기부 캐릭터'}
         />
       </picture>

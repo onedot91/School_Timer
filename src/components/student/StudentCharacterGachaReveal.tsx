@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, useAnimate, useReducedMotion, type AnimationSequence } from 'motion/react';
 import { PawPrint, X } from 'lucide-react';
 import { getStudentCapsuleTransfer, STUDENT_GACHA_MOTION, type StudentGachaRect } from '../../lib/studentGachaMotion';
+import { getDisplayImageSrc } from '../../lib/displayImage';
 import { useModalFocus } from '../../lib/useModalFocus';
 
 interface StudentCharacterGachaRevealProps {
@@ -187,7 +188,7 @@ export default function StudentCharacterGachaReveal({ capsuleSrc, character, bon
               <button ref={openRef} className="student-gacha-open" type="button" disabled={!readyToOpen} aria-hidden={stage === 'opening' || stage === 'result'} aria-label="캡슐 눌러서 열기" onClick={openCapsule}>
                 <span className="student-gacha-closed">
                   {capsuleFailed ? <><CapsuleShell part="lid" color={capsuleColor} /><CapsuleShell part="base" color={capsuleColor} /></>
-                    : <img src={capsuleSrc} alt="" draggable={false} onError={() => setCapsuleFailed(true)} />}
+                    : <img src={getDisplayImageSrc(capsuleSrc)} alt="" draggable={false} onError={() => setCapsuleFailed(true)} />}
                 </span>
               </button>
               <div className="student-gacha-shell student-gacha-lid"><CapsuleShell part="lid" color={capsuleColor} /></div>
@@ -197,7 +198,7 @@ export default function StudentCharacterGachaReveal({ capsuleSrc, character, bon
               {prizes.map((prize, index) => <div key={index} className={'student-gacha-prize-skin ' + (index === 0 ? 'student-gacha-prize-primary' : 'student-gacha-prize-bonus')}>
                 <div className="student-gacha-skin-art">
                   {imageStatuses[index] === 'failed' ? <span className="student-gacha-prize-fallback" role="img" aria-label={prize.name}><PawPrint aria-hidden="true" /></span>
-                    : <img ref={(element) => { prizeImageRefs.current[index] = element; }} src={prize.imageSrc} alt="" draggable={false} onLoad={() => settleImage(index, 'ready')} onError={() => settleImage(index, 'failed')} />}
+                    : <img ref={(element) => { prizeImageRefs.current[index] = element; }} src={getDisplayImageSrc(prize.imageSrc)} alt="" draggable={false} onLoad={() => settleImage(index, 'ready')} onError={() => settleImage(index, 'failed')} />}
                 </div>
                 {isDouble ? <span className="student-gacha-skin-name">{prize.name}</span> : null}
               </div>)}

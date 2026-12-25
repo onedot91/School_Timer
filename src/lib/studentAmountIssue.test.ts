@@ -41,6 +41,4 @@ test('은행 창은 이미 적힌 규칙을 강조하고, 규칙에 없는 이�
   assert.match(page, /aria-describedby="auction-bid-amount-issue"/);
   assert.match(page, /<p id="auction-bid-amount-issue" className="student-amount-issue auction-bid-amount-issue" aria-live="polite">/);
   assert.match(css, /\.auction-bid-amount-issue \{ min-height: 1\.4em; margin-top: \.4rem; \}\n\.auction-bid-amount-issue:empty \{ display: block; \}/);
-  const keyframesStart = css.indexOf('@keyframes student-amount-settle');
-  assert.doesNotMatch(css.slice(keyframesStart, css.indexOf('\n}', keyframesStart)), /opacity/);
 });

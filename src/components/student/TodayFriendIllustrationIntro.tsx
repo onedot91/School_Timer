@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useReducedMotion } from 'motion/react';
 
 import type { TodayFriendGenre } from '../../lib/todayFriend';
+import { getDisplayImageSrc } from '../../lib/displayImage';
 import {
   hasSeenTodayFriendIllustration,
   markTodayFriendIllustrationSeen,
@@ -101,7 +102,7 @@ export default function TodayFriendIllustrationIntro({
           <X aria-hidden="true" />
         </button>
         <img
-          src={illustrationSrc}
+          src={getDisplayImageSrc(illustrationSrc)}
           alt={`${genreLabel} 미션 일러스트`}
           width={1774}
           height={887}
