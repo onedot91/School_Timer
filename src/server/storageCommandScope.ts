@@ -7,7 +7,8 @@ import { parseStorageScope, StorageScopeError, type StorageResourceSelector, typ
 const allStudents = Array.from({ length: 23 }, (_, index) => index + 1);
 const auction = ['auctionItems', 'auctionBids', 'auctionAwards', 'auctionBidHistory'];
 const settings = [...TEACHER_SETTING_FIELDS, 'classroomRoleMission.enabled', 'classroomRoleMission.anchorDateKey',
-  'classroomRoleMission.anchorStartStudentNumber', 'classDonation.enabled', 'classDonation.itemName', 'classDonation.targetAmount'];
+  'classroomRoleMission.anchorStartStudentNumber', 'classroomRoleMission.previousAnchorDateKey',
+  'classroomRoleMission.previousAnchorStartStudentNumber', 'classDonation.enabled', 'classDonation.itemName', 'classDonation.targetAmount'];
 const validStudents = (input: unknown): number[] => Array.isArray(input) ? [...new Set(input.filter((value): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 23))] : [];
 const validMailStudents = (input: unknown): number[] => Array.isArray(input)

@@ -26,7 +26,8 @@ export const selectTeacherSettings = (value: unknown): Record<string, unknown> =
     if (source[field] !== undefined) settings[field] = source[field];
   }
   for (const [parent, fields] of [
-    ['classroomRoleMission', ['enabled', 'anchorDateKey', 'anchorStartStudentNumber']],
+    ['classroomRoleMission', ['enabled', 'anchorDateKey', 'anchorStartStudentNumber',
+      'previousAnchorDateKey', 'previousAnchorStartStudentNumber']],
     ['classDonation', ['enabled', 'itemName', 'targetAmount']],
   ] as const) {
     const nested = source[parent];

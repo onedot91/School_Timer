@@ -78,6 +78,7 @@ export const applyTeacherStorageCommand = (
     if (!Array.isArray(payload.changes) || payload.changes.length > 40) return invalid();
     const allowed = new Set<string>([...TEACHER_SETTING_FIELDS,
       'classroomRoleMission.enabled', 'classroomRoleMission.anchorDateKey', 'classroomRoleMission.anchorStartStudentNumber',
+      'classroomRoleMission.previousAnchorDateKey', 'classroomRoleMission.previousAnchorStartStudentNumber',
       'classDonation.enabled', 'classDonation.itemName', 'classDonation.targetAmount']);
     const present = selectTeacherSettings(current);
     const changes: TeacherSettingChange[] = payload.changes.map(change => {

@@ -109,8 +109,8 @@ test('금요일 배정은 주말에 유지하고 월요일에 한 칸 이동하�
   assert.equal(getStudentClassroomRole(settings, 23, '2026-09-05'), null);
   assert.equal(isClassroomRoleSchoolDay('2026-09-06'), false);
   const adjusted = setClassroomRoleMissionStartForDate(settings, 5, '2026-09-07');
-  assert.equal(getClassroomRoleAssignments(adjusted, '2026-09-04')[0]?.studentNumber, 4);
-  assert.equal(getClassroomRoleAssignments(adjusted, '2026-09-06')[0]?.studentNumber, 4);
+  assert.equal(getClassroomRoleAssignments(adjusted, '2026-09-04')[0]?.studentNumber, 23);
+  assert.equal(getClassroomRoleAssignments(adjusted, '2026-09-06')[0]?.studentNumber, 23);
   assert.equal(getClassroomRoleAssignments(adjusted, '2026-09-08')[0]?.studentNumber, 6);
 });
 
@@ -235,4 +235,45 @@ test('지급에서 미이행으로 바꾸면 지급분 20을 되돌리고 벌금
   assert.equal(Reflect.get(Object(rewarded.currencyBalances), '1'), 320);
   const penalized = applyClassroomRoleMissionResultInSettings(rewarded, { ...command, nextResult: 'penalized', requestId: 'p1' });
   assert.equal(Reflect.get(Object(penalized.currencyBalances), '1'), 225);
+});
+
+import { getPreviousClassroomRoleSchoolDateKey } from './classroomRoleMission';
+import test2 from 'node:test';
+import assert2 from 'node:assert/strict';
+
+test2('지난 평일 날짜는 주말을 건너뛴다', () => {
+  assert2.equal(getPreviousClassroomRoleSchoolDateKey('2026-12-11'), '2026-12-10');
+  assert2.equal(getPreviousClassroomRoleSchoolDateKey('2026-12-14'), '2026-12-11');
+  assert2.equal(getPreviousClassroomRoleSchoolDateKey('2026-12-13'), '2026-12-11');
+});
+
+test('오늘 시작 번호를 바꿔도 지난 평일 담당과 지급 취소는 그대로다', () => {
+  const settings = normalizeClassroomRoleMissionSettings({ anchorDateKey: '2026-12-21', anchorStartStudentNumber: 1 });
+  const command = { studentNumber: 4, dateKey: '2026-12-24', nextResult: 'rewarded' as const, requestId: 'r1', createdAt: '2026-12-24T05:00:00.000Z' };
+  const rewarded = applyClassroomRoleMissionResultInSettings({
+    classroomRoleMission: settings, currencyBalances: { '4': 100, '14': 100 }, currencyHistory: {},
+  }, command);
+  // 같은 날 두 번 바꿔도 지난 평일 기준은 처음 값이어야 한다.
+  const adjusted = setClassroomRoleMissionStartForDate(
+    setClassroomRoleMissionStartForDate(rewarded.classroomRoleMission, 9, '2026-12-25'), 15, '2026-12-25',
+  );
+  const saved = { ...rewarded, classroomRoleMission: normalizeClassroomRoleMissionSettings(JSON.parse(JSON.stringify(adjusted))) };
+
+  assert.equal(getClassroomRoleAssignments(saved.classroomRoleMission, '2026-12-25')[0]?.studentNumber, 15);
+  assert.equal(getClassroomRoleAssignments(saved.classroomRoleMission, '2026-12-24')[0]?.studentNumber, 4);
+  const cancelled = applyClassroomRoleMissionResultInSettings(saved, {
+    ...command, nextResult: undefined, requestId: 'r2', createdAt: '2026-12-25T01:00:00.000Z',
+  });
+  assert.equal(Reflect.get(Object(cancelled.currencyBalances), '4'), 100);
+  assert.equal(applyClassroomRoleMissionResultInSettings(saved, { ...command, studentNumber: 14, requestId: 'r3' }), saved);
+});
+
+test('지난 평일은 공휴일과 학교 쉬는 날도 건너뛰고 담당 순환은 바꾸지 않는다', () => {
+  assert.equal(getPreviousClassroomRoleSchoolDateKey('2026-12-28'), '2026-12-24');
+  assert.equal(getPreviousClassroomRoleSchoolDateKey('2026-09-28'), '2026-09-23');
+  assert.equal(getPreviousClassroomRoleSchoolDateKey('2026-10-06'), '2026-10-02');
+  assert.equal(getPreviousClassroomRoleSchoolDateKey('2026-09-14'), '2026-09-09');
+  assert.equal(getPreviousClassroomRoleSchoolDateKey('2027-01-04'), '2026-12-31');
+  const settings = { anchorDateKey: '2026-12-24', anchorStartStudentNumber: 4 };
+  assert.deepEqual(['2026-12-24', '2026-12-25', '2026-12-28'].map((date) => getClassroomRoleAssignments(settings, date)[0]?.studentNumber), [4, 5, 6]);
 });

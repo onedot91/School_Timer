@@ -5,6 +5,7 @@ import {
 } from './currency.js';
 import { getStudentEconomyState, getStudentInvestmentBalance, normalizeStudentEconomyStates } from './studentEconomy.js';
 import { normalizeStudentLifeState } from './studentLife.js';
+import { getStudentEmotionExcusedDay } from './studentEmotionCalendar.js';
 import { STUDENT_PET_STORAGE_KEY } from './studentPet.js';
 
 export const CLASSROOM_ROLE_MISSION_REWARD = 20;
@@ -36,6 +37,9 @@ export interface ClassroomRoleMissionSettings {
   readonly enabled: boolean;
   readonly anchorDateKey: string;
   readonly anchorStartStudentNumber: number;
+  // 시작 번호를 바꾸기 전 기준. anchorDateKey보다 앞선 날짜의 담당을 계산할 때만 쓴다.
+  readonly previousAnchorDateKey?: string;
+  readonly previousAnchorStartStudentNumber?: number;
   readonly results: Readonly<Record<string, Readonly<Record<string, ClassroomRoleMissionResult>>>>;
 }
 
@@ -107,8 +111,26 @@ export const normalizeClassroomRoleMissionSettings = (
     enabled: parsed.enabled !== false,
     anchorDateKey,
     anchorStartStudentNumber: normalizeStudentNumber(parsed.anchorStartStudentNumber),
+    ...(typeof parsed.previousAnchorDateKey === 'string'
+      && parseDateKeyAtUtcNoon(parsed.previousAnchorDateKey) !== null
+      && parsed.previousAnchorDateKey < anchorDateKey ? {
+        previousAnchorDateKey: parsed.previousAnchorDateKey,
+        previousAnchorStartStudentNumber: normalizeStudentNumber(parsed.previousAnchorStartStudentNumber),
+      } : {}),
     results: normalizeResults(parsed.results),
   };
+};
+
+export const getPreviousClassroomRoleSchoolDateKey = (dateKey: string) => {
+  let timestamp = parseDateKeyAtUtcNoon(dateKey);
+  if (timestamp === null) return dateKey;
+  let previousDateKey: string;
+  // 공휴일·학교 쉬는 날은 날짜만 건너뛴다. 담당 번호 순환은 평일 기준 그대로다.
+  do {
+    timestamp -= 86_400_000;
+    previousDateKey = new Date(timestamp).toISOString().slice(0, 10);
+  } while ([0, 6].includes(new Date(timestamp).getUTCDay()) || getStudentEmotionExcusedDay(previousDateKey) !== null);
+  return previousDateKey;
 };
 
 export const isClassroomRoleSchoolDay = (dateKey: string) => {
@@ -144,9 +166,12 @@ export const getClassroomRoleAssignments = (
 ): readonly ClassroomRoleAssignment[] => {
   const settings = normalizeClassroomRoleMissionSettings(settingsValue);
   if (!settings.enabled) return [];
-  const firstStudentNumber = wrapStudentNumber(
-    settings.anchorStartStudentNumber + getDateOffset(settings.anchorDateKey, dateKey),
-  );
+  const { previousAnchorDateKey, previousAnchorStartStudentNumber } = settings;
+  const [anchorDateKey, startStudentNumber] = dateKey < settings.anchorDateKey
+    && previousAnchorDateKey !== undefined && previousAnchorStartStudentNumber !== undefined
+    ? [previousAnchorDateKey, previousAnchorStartStudentNumber]
+    : [settings.anchorDateKey, settings.anchorStartStudentNumber];
+  const firstStudentNumber = wrapStudentNumber(startStudentNumber + getDateOffset(anchorDateKey, dateKey));
   return CLASSROOM_ROLE_ASSIGNMENT_NAMES.map((roleName, index) => ({
     roleName,
     studentNumber: wrapStudentNumber(firstStudentNumber + index),
@@ -168,6 +193,10 @@ export const setClassroomRoleMissionStartForDate = (
   const settings = normalizeClassroomRoleMissionSettings(settingsValue);
   return {
     ...settings,
+    ...(settings.anchorDateKey < dateKey ? {
+      previousAnchorDateKey: settings.anchorDateKey,
+      previousAnchorStartStudentNumber: settings.anchorStartStudentNumber,
+    } : {}),
     anchorDateKey: dateKey,
     anchorStartStudentNumber: normalizeStudentNumber(studentNumber),
     results: Object.fromEntries(

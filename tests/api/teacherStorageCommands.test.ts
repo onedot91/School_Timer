@@ -7,6 +7,7 @@ import { createTournament, normalizeTournament, setTournamentWinner } from '../.
 import { createTeacherSettingsChanges } from '../../src/lib/teacherStorageCommand.js';
 import { normalizeStudentLifeState } from '../../src/lib/studentLife.js';
 import { AUCTION_ITEM_IDS, normalizeAuctionAwards, normalizeAuctionItems, normalizeCurrencyBalances, normalizeCurrencyHistory } from '../../src/lib/currency.js';
+import { normalizeClassroomRoleMissionSettings, setClassroomRoleMissionStartForDate } from '../../src/lib/classroomRoleMission.js';
 import { assembleStorageState, splitStorageState } from '../../src/lib/storageV2Codec.js';
 const context = { requestId: 'request-1', createdAt: '2026-09-08T07:00:00.000Z' };
 const apply = (value: unknown, action: string, payload: unknown, id = context.requestId) => {
@@ -301,6 +302,18 @@ test('토너먼트를 처음 저장하고 결과를 이어 저장해도 다른 �
   assert.equal(saved.scheduleNotice, '기존');
   assert.deepEqual(saved.currencyBalances, persisted.currencyBalances);
 });
+
+test('시작 번호 변경은 지난 평일 기준도 함께 저장해 이전 담당자에게만 지급한다', () => {
+  const before = { classroomRoleMission: normalizeClassroomRoleMissionSettings({ anchorDateKey: '2026-12-21', anchorStartStudentNumber: 1 }),
+    currencyBalances: { '4': 100, '14': 100 } };
+  const edited = { ...before, classroomRoleMission: setClassroomRoleMissionStartForDate(before.classroomRoleMission, 15, '2026-12-25') };
+  const saved = apply(before, 'teacher.settings.patch', { changes: createTeacherSettingsChanges(before, edited) }, 'start').value;
+  const reward = (studentNumber: number) => normalizeCurrencyBalances(apply(saved, 'teacher.role.result',
+    { studentNumber, dateKey: '2026-12-24', nextResult: 'rewarded' }, `reward-${studentNumber}`).value.currencyBalances)[String(studentNumber)];
+  assert.equal(reward(4), 120);
+  assert.equal(reward(14), 100);
+});
+
 test('교사 벌금 취소는 그 학생의 벌금만 돌려주고 차감 우편을 회수한다', async () => {
   const { storageCommandScope } = await import('../../src/server/storageCommandScope.js');
   const before = { currencyBalances: { '16': 400, '17': 200 }, currencyHistory: {}, studentEconomy: {}, studentLife: { letters: [] } };

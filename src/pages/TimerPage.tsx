@@ -264,6 +264,7 @@ import {
   getClassroomRoleAssignments,
   applyClassroomRoleMissionResultInSettings,
   isClassroomRoleSchoolDay,
+  getPreviousClassroomRoleSchoolDateKey,
   getTodayClassroomRoleDateKey,
   loadStoredClassroomRoleMissionSettings,
   normalizeClassroomRoleMissionSettings,
@@ -4098,6 +4099,7 @@ export default function TimerPage() {
       : loadStoredStudentPetSnapshot().auctionAwards
   ));
   const [isClassroomRoleSaving, setIsClassroomRoleSaving] = useState(false);
+  const [classroomRoleDay, setClassroomRoleDay] = useState<'today' | 'previous'>('today');
   const classroomRoleSavingRef = useRef(false);
   const [classroomRoleError, setClassroomRoleError] = useState('');
   const [classroomRoleMission, setClassroomRoleMission] = useState<ClassroomRoleMissionSettings>(
@@ -4770,6 +4772,12 @@ export default function TimerPage() {
   const todayClassroomRoleAssignments = getClassroomRoleAssignments(
     { ...classroomRoleMission, enabled: true },
     todayClassroomRoleDateKey,
+  );
+  const previousClassroomRoleDateKey = getPreviousClassroomRoleSchoolDateKey(todayClassroomRoleDateKey);
+  const activeClassroomRoleDateKey = classroomRoleDay === 'previous' ? previousClassroomRoleDateKey : todayClassroomRoleDateKey;
+  const activeClassroomRoleAssignments = getClassroomRoleAssignments(
+    { ...classroomRoleMission, enabled: true },
+    activeClassroomRoleDateKey,
   );
   const hasUnpaidClassroomRoleReward = classroomRoleMission.enabled
     && isTodayClassroomRoleSchoolDay
@@ -7891,7 +7899,9 @@ export default function TimerPage() {
     studentNumber: number,
     result: ClassroomRoleMissionResult,
   ) => {
-    const dateKey = getTodayClassroomRoleDateKey();
+    const dateKey = classroomRoleDay === 'previous'
+      ? getPreviousClassroomRoleSchoolDateKey(getTodayClassroomRoleDateKey())
+      : getTodayClassroomRoleDateKey();
     if (classroomRoleSavingRef.current || !isClassroomRoleSchoolDay(dateKey) || isReadOnlyDataMode) return;
     const currentSettings = normalizeClassroomRoleMissionSettings(classroomRoleMission, dateKey);
     if (!currentSettings.enabled) return;
@@ -11776,12 +11786,26 @@ export default function TimerPage() {
             </select>
           </label>
 
+          <div role="group" aria-label="1인 1역 날짜" className="inline-flex w-fit gap-2">
+            {([['today', '오늘'], ['previous', '지난 평일']] as const).map(([day, label]) => (
+              <button
+                key={day}
+                type="button"
+                aria-pressed={classroomRoleDay === day}
+                disabled={isClassroomRoleSaving}
+                onClick={() => setClassroomRoleDay(day)}
+                className={`min-h-11 rounded-full border border-[var(--teacher-border-strong)] px-4 text-[length:var(--type-label)] font-black text-[var(--teacher-accent)] disabled:cursor-not-allowed ${classroomRoleDay === day ? 'bg-[var(--teacher-surface-muted)]' : 'bg-white'}`}
+              >
+                {label}{day === 'previous' ? ` ${previousClassroomRoleDateKey.slice(5).replace('-', '/')}` : ''}
+              </button>
+            ))}
+          </div>
           {!isTodayClassroomRoleSchoolDay && <p className="text-[length:var(--type-body-sm)] font-bold text-[var(--teacher-text-secondary)]">주말에는 1인 1역을 쉬어요.</p>}
           {classroomRoleError && <p role="alert" className="text-[length:var(--type-body-sm)] font-bold text-[var(--teacher-urgent)]">{classroomRoleError}</p>}
           <StatusSlot className="text-[length:var(--type-body-sm)] font-bold text-[var(--teacher-text-secondary)]">{isClassroomRoleSaving ? '저장 중' : null}</StatusSlot>
           <div className="grid gap-2 md:grid-cols-3">
-            {todayClassroomRoleAssignments.map((assignment) => {
-              const result = classroomRoleMission.results[todayClassroomRoleDateKey]?.[String(assignment.studentNumber)];
+            {activeClassroomRoleAssignments.map((assignment) => {
+              const result = classroomRoleMission.results[activeClassroomRoleDateKey]?.[String(assignment.studentNumber)];
               return (
                 <div
                   key={`${assignment.roleName}-${assignment.studentNumber}`}
@@ -11797,7 +11821,7 @@ export default function TimerPage() {
                     <button
                       type="button"
                       onClick={() => updateClassroomRoleMissionResult(assignment.studentNumber, 'rewarded')}
-                      disabled={!classroomRoleMission.enabled || !isTodayClassroomRoleSchoolDay || isClassroomRoleSaving}
+                      disabled={!classroomRoleMission.enabled || !isClassroomRoleSchoolDay(activeClassroomRoleDateKey) || isClassroomRoleSaving}
                       aria-pressed={result === 'rewarded'}
                       className={`min-h-11 rounded-[0.75rem] border border-[var(--teacher-border-strong)] px-2 text-[length:var(--type-label)] font-black text-[var(--teacher-accent)] transition-colors hover:bg-[var(--teacher-surface-muted)] disabled:cursor-not-allowed disabled:text-[var(--teacher-text-secondary)] ${result === 'rewarded' ? 'bg-[var(--teacher-surface-muted)]' : 'bg-white'}`}
                     >
@@ -11806,7 +11830,7 @@ export default function TimerPage() {
                     <button
                       type="button"
                       onClick={() => updateClassroomRoleMissionResult(assignment.studentNumber, 'penalized')}
-                      disabled={!classroomRoleMission.enabled || !isTodayClassroomRoleSchoolDay || isClassroomRoleSaving}
+                      disabled={!classroomRoleMission.enabled || !isClassroomRoleSchoolDay(activeClassroomRoleDateKey) || isClassroomRoleSaving}
                       aria-pressed={result === 'penalized'}
                       className={`min-h-11 rounded-[0.75rem] border border-[var(--teacher-urgent)] px-2 text-[length:var(--type-label)] font-black text-[var(--teacher-urgent)] transition-colors hover:bg-[var(--teacher-urgent-soft)] disabled:cursor-not-allowed disabled:text-[var(--teacher-text-secondary)] ${result === 'penalized' ? 'bg-[var(--teacher-urgent-soft)]' : 'bg-white'}`}
                     >
